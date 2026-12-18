@@ -1,0 +1,270 @@
+/*
+ * Notes editor content styles. The editable root carries `notes-doc notes-editor` (added by the
+ * NodeViewKeys extension), so the shared document styles in globals.css apply; this file adds what
+ * the read-only NotesRenderer does with React markup (lists, tasks, quotes, tables …) plus editor
+ * affordances (placeholder, selected nodes, cell selection, gap cursor).
+ *
+ * Import once from the editor component: `import "@/components/editor/editor.css";`
+ *
+ * Rules live in the `components` layer so Tailwind utilities used inside node views still win.
+ * The few unlayered rules at the end override the CSS Tiptap injects (which is unlayered too).
+ */
+@layer theme, base, components, utilities;
+
+@layer components {
+  .notes-editor {
+    outline: none;
+    caret-color: var(--text-primary);
+  }
+
+  /* Design: blocks 12px apart, 4px extra above each section heading. */
+  .notes-editor.notes-doc > * + * {
+    margin-top: 12px;
+  }
+
+  .notes-editor.notes-doc > h2 {
+    padding-top: 4px;
+  }
+
+  .notes-editor.notes-doc > h2:first-child {
+    padding-top: 0;
+  }
+
+  /* Auto sections: the generated part comes from the entry header (shown in exports, and in the
+     rendered notes when you write under it); anything typed below it is ordinary notes. */
+  .notes-editor h2[data-auto]::after {
+    content: "  ·  Filled in from the entry header";
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 400;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* Empty-line placeholder ("Type / to add a block …"). */
+  .notes-editor :is(p, h2, h3).is-empty[data-placeholder]::before,
+  .notes-editor .finding-summary.is-empty::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: var(--text-tertiary);
+    font-weight: 400;
+  }
+
+  /* Lists: bullets and numbers in text-secondary, 24px indent, 5px between items. */
+  .notes-editor :is(ul:not([data-type="taskList"]), ol) {
+    padding-left: 24px;
+  }
+
+  .notes-editor ul:not([data-type="taskList"]) {
+    list-style-type: disc;
+  }
+
+  .notes-editor ol {
+    list-style-type: decimal;
+  }
+
+  .notes-editor li::marker {
+    color: var(--text-secondary);
+  }
+
+  .notes-editor li + li {
+    margin-top: 5px;
+  }
+
+  .notes-editor li > * + * {
+    margin-top: 4px;
+  }
+
+  /* Checklists: the real checkbox, drawn like the renderer's 14px CheckboxMark. */
+  .notes-editor ul[data-type="taskList"] {
+    list-style: none;
+    padding-left: 0;
+  }
+
+  .notes-editor ul[data-type="taskList"] > li {
+    display: flex;
+    gap: 8px;
+  }
+
+  .notes-editor ul[data-type="taskList"] > li > label {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding-top: 4px;
+    user-select: none;
+  }
+
+  .notes-editor ul[data-type="taskList"] > li > label > input {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface);
+    cursor: pointer;
+  }
+
+  .notes-editor ul[data-type="taskList"] > li > label > input:checked {
+    border-color: var(--neutral-strong);
+    background: var(--neutral-strong)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M2.66667 8L6 11.3333L13.3333 4' stroke='white' stroke-width='1.75' stroke-linecap='square'/%3E%3C/svg%3E")
+      center / 11px no-repeat;
+  }
+
+  .notes-editor ul[data-type="taskList"] > li > label > input:focus-visible {
+    outline: 2px solid var(--selection-border);
+    outline-offset: 1px;
+  }
+
+  .notes-editor ul[data-type="taskList"] > li > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .notes-editor ul[data-type="taskList"] > li[data-checked="true"] > div {
+    color: var(--text-tertiary);
+    text-decoration: line-through;
+  }
+
+  /* Block quote: 3px bar, italic, secondary text. */
+  .notes-editor blockquote:not(.paper-quote) {
+    border-left: 3px solid var(--neutral-strong);
+    padding: 2px 0 2px 14px;
+    color: var(--text-secondary);
+    font-style: italic;
+  }
+
+  .notes-editor blockquote:not(.paper-quote) > * + * {
+    margin-top: 8px;
+  }
+
+  /* Quote from the paper: the quoted text sits between curly quotes. */
+  .notes-editor .paper-quote-text > [data-node-view-content-react] {
+    display: inline;
+  }
+
+  .notes-editor .paper-quote-text::before {
+    content: "“";
+  }
+
+  .notes-editor .paper-quote-text::after {
+    content: "”";
+  }
+
+  .notes-editor .paper-quote-text.is-empty::after {
+    content: attr(data-placeholder) "”";
+    color: var(--text-tertiary);
+  }
+
+  /* Code block. */
+  .notes-editor pre {
+    overflow-x: auto;
+    border: 1px solid var(--border-default);
+    background: var(--bg-subtle);
+    padding: 8px 12px;
+  }
+
+  .notes-editor hr {
+    border: 0;
+    border-top: 1px solid var(--border-default);
+    padding-bottom: 1px;
+  }
+
+  /* Tables: strong outer border, header row on a subtle background, default cell separators. */
+  .notes-editor .tableWrapper {
+    overflow-x: auto;
+  }
+
+  .notes-editor table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid var(--border-strong);
+    font-family: var(--font-sans);
+  }
+
+  .notes-editor tr + tr {
+    border-top: 1px solid var(--border-default);
+  }
+
+  .notes-editor tr:first-child:has(> th) {
+    border-bottom: 1px solid var(--border-strong);
+  }
+
+  .notes-editor :is(td, th) {
+    position: relative;
+    border-right: 1px solid var(--border-default);
+    padding: 6px 10px;
+    text-align: left;
+    vertical-align: top;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .notes-editor :is(td, th):last-child {
+    border-right: 0;
+  }
+
+  .notes-editor th {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .notes-editor :is(td, th) > * + * {
+    margin-top: 4px;
+  }
+
+  .notes-editor :is(td, th).selectedCell::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--selection-bg);
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  /* Column resizing is off: never show its handle or cursor. */
+  .notes-editor .column-resize-handle {
+    display: none;
+  }
+
+  /* Comment anchors (comments arrive in M5; existing anchors still show). */
+  .notes-editor .comment-anchor {
+    background: var(--highlight-bg);
+    border-bottom: 2px solid var(--highlight-bar);
+  }
+
+  /* Selected atoms (figure, divider, page chip, footnote) and dragged blocks. */
+  .notes-editor .ProseMirror-selectednode {
+    outline: 2px solid var(--selection-border);
+    outline-offset: 2px;
+  }
+
+  /* A figure narrower than the column: outline the figure, not the full-width node wrapper. */
+  .notes-editor .node-figure.ProseMirror-selectednode {
+    outline: none;
+  }
+
+  .notes-editor .node-figure.ProseMirror-selectednode > figure {
+    outline: 2px solid var(--selection-border);
+    outline-offset: 2px;
+  }
+
+  .notes-editor hr.ProseMirror-selectednode {
+    border-top-color: var(--selection-border);
+    outline: none;
+  }
+}
+
+/* Unlayered: these override Tiptap's injected (unlayered) defaults. */
+.notes-editor .ProseMirror-gapcursor::after {
+  border-top: 2px solid var(--selection-border);
+}
+
+.notes-editor.resize-cursor {
+  cursor: auto;
+}

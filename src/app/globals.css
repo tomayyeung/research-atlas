@@ -1,0 +1,256 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens (PROJECT_BRIEF §5). Light theme only for now; a dark theme can be added by
+ * overriding these variables under a [data-theme="dark"] selector.
+ */
+:root {
+  --bg-canvas: #f2f3f3;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f5f6f7;
+  --bg-selected: #e6e9ec;
+  --bg-row-selected: #edf0f2;
+  --border-default: #d5dbdb;
+  --border-strong: #a4aeb2;
+  --text-primary: #16191f;
+  --text-secondary: #4b535c;
+  --text-tertiary: #68717b;
+  --text-on-accent: #ffffff;
+  --text-link: #0b6b61;
+  --accent-teal: #0b6b61;
+  --accent-teal-hover: #095a52;
+  --accent-teal-soft: #e2f0ee;
+  --neutral-strong: #3a424b;
+  --chrome-bg: #1c232a;
+  --chrome-bg-2: #2b343d;
+  --chrome-border: #46525c;
+  --chrome-text: #ffffff;
+  --chrome-muted: #b3bcc4;
+  --status-ok: #1d7442;
+  --status-warn: #a8650c;
+  --status-neutral: #7a848e;
+  --status-error: #b42318;
+  --highlight-bg: #fbefc4;
+  --highlight-bar: #c9921a;
+  --selection-bg: #d6e4f0;
+  --selection-border: #2f6fa8;
+  --shadow-popover: 0 4px 14px 0 #0d141a2e;
+
+  /* Tag colors. Figma names them after the original fixed types: gray = Topic, blue = Gene,
+     amber = Pathway, violet = Organism, teal = Technique. Users now pick one per tag type. */
+  --tag-gray-bg: #eceef0;
+  --tag-gray-fg: #3a424b;
+  --tag-blue-bg: #e4ecf8;
+  --tag-blue-fg: #1e4c8a;
+  --tag-amber-bg: #f7edd9;
+  --tag-amber-fg: #77490a;
+  --tag-violet-bg: #ede7f6;
+  --tag-violet-fg: #52348c;
+  --tag-teal-bg: #e2f0ee;
+  --tag-teal-fg: #0b5a52;
+
+  /* Reader's notes font (account setting, M5). Swapped on the notes container. */
+  --notes-font: var(--font-plex-sans), "IBM Plex Sans", system-ui, sans-serif;
+  --notes-size-adjust: 0px;
+}
+
+@theme inline {
+  --font-sans: var(--font-plex-sans), "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --font-notes: var(--notes-font);
+
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-selected: var(--bg-selected);
+  --color-row-selected: var(--bg-row-selected);
+  --color-line: var(--border-default);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text-primary);
+  --color-fg-2: var(--text-secondary);
+  --color-fg-3: var(--text-tertiary);
+  --color-on-accent: var(--text-on-accent);
+  --color-link: var(--text-link);
+  --color-teal: var(--accent-teal);
+  --color-teal-hover: var(--accent-teal-hover);
+  --color-teal-soft: var(--accent-teal-soft);
+  --color-neutral-strong: var(--neutral-strong);
+  --color-chrome: var(--chrome-bg);
+  --color-chrome-2: var(--chrome-bg-2);
+  --color-chrome-line: var(--chrome-border);
+  --color-chrome-fg: var(--chrome-text);
+  --color-chrome-muted: var(--chrome-muted);
+  --color-ok: var(--status-ok);
+  --color-warn: var(--status-warn);
+  --color-draft: var(--status-neutral);
+  --color-error: var(--status-error);
+  --color-hl: var(--highlight-bg);
+  --color-hl-bar: var(--highlight-bar);
+  --color-sel: var(--selection-bg);
+  --color-sel-line: var(--selection-border);
+
+  --color-tag-gray-bg: var(--tag-gray-bg);
+  --color-tag-gray-fg: var(--tag-gray-fg);
+  --color-tag-blue-bg: var(--tag-blue-bg);
+  --color-tag-blue-fg: var(--tag-blue-fg);
+  --color-tag-amber-bg: var(--tag-amber-bg);
+  --color-tag-amber-fg: var(--tag-amber-fg);
+  --color-tag-violet-bg: var(--tag-violet-bg);
+  --color-tag-violet-fg: var(--tag-violet-fg);
+  --color-tag-teal-bg: var(--tag-teal-bg);
+  --color-tag-teal-fg: var(--tag-teal-fg);
+
+  --shadow-popover: var(--shadow-popover);
+}
+
+/* Static theme values (no var() indirection needed). */
+@theme {
+  /*
+   * Spacing unit in px, not rem: html is 13px, so Tailwind's default .25rem would make
+   * every spacing utility 3.25px per step. Figma uses a 4px grid (p-3 = 12px, h-7 = 28px).
+   */
+  --spacing: 4px;
+
+  /* Sharp corners everywhere. */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
+
+  /* Typography (brief §5.3): `text-<style>` sets size, line height and weight together. */
+  --text-page-title: 20px;
+  --text-page-title--line-height: 26px;
+  --text-page-title--font-weight: 600;
+  --text-heading: 15px;
+  --text-heading--line-height: 20px;
+  --text-heading--font-weight: 600;
+  --text-title: 13px;
+  --text-title--line-height: 18px;
+  --text-title--font-weight: 600;
+  --text-body: 13px;
+  --text-body--line-height: 18px;
+  --text-body--font-weight: 400;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-label--font-weight: 500;
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 16px;
+  --text-body-sm--font-weight: 400;
+  --text-caption: 11px;
+  --text-caption--line-height: 14px;
+  --text-caption--font-weight: 400;
+  --text-overline: 10.5px;
+  --text-overline--line-height: 14px;
+  --text-overline--font-weight: 600;
+  --text-overline--letter-spacing: 0.5px;
+  --text-stat: 20px;
+  --text-stat--line-height: 24px;
+  --text-stat--font-weight: 600;
+  --text-tag: 11px;
+  --text-tag--line-height: 14px;
+  --text-tag--font-weight: 500;
+  --text-mono: 12px;
+  --text-mono--line-height: 16px;
+  --text-mono--font-weight: 400;
+  --text-mono-sm: 11px;
+  --text-mono-sm--line-height: 14px;
+  --text-mono-sm--font-weight: 400;
+}
+
+@layer base {
+  html {
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  body {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--selection-bg);
+  }
+
+  /* Visible, consistent keyboard focus (neutral, not teal). */
+  :focus-visible {
+    outline: 2px solid var(--selection-border);
+    outline-offset: 1px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+@utility eyebrow {
+  font-size: 10.5px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+/*
+ * Notes (document) styles. Sizes follow brief §5.3 and use the reader's notes font.
+ * --notes-size-adjust implements the Small / Default / Large text-size setting.
+ */
+@layer components {
+  .notes-doc {
+    font-family: var(--font-notes);
+    font-size: calc(14px + var(--notes-size-adjust));
+    line-height: calc(22px + var(--notes-size-adjust));
+    color: var(--text-primary);
+  }
+
+  .notes-doc > * + * {
+    margin-top: 10px;
+  }
+
+  .notes-doc h2 {
+    font-size: calc(18px + var(--notes-size-adjust));
+    line-height: calc(26px + var(--notes-size-adjust));
+    font-weight: 600;
+    padding-top: 16px;
+    scroll-margin-top: 16px;
+  }
+
+  .notes-doc h2:first-child {
+    padding-top: 6px;
+  }
+
+  .notes-doc h3 {
+    font-size: calc(15px + var(--notes-size-adjust));
+    line-height: calc(22px + var(--notes-size-adjust));
+    font-weight: 600;
+  }
+
+  .notes-doc code {
+    font-family: var(--font-mono);
+    font-size: calc(13px + var(--notes-size-adjust));
+    line-height: calc(20px + var(--notes-size-adjust));
+  }
+
+  .notes-doc a {
+    color: var(--text-link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .notes-doc mark {
+    background: var(--highlight-bg);
+    color: inherit;
+  }
+
+  .notes-doc sup a {
+    text-decoration: none;
+  }
+}

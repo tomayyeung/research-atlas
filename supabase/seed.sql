@@ -1,0 +1,3 @@
+-- SQL seed intentionally empty.
+-- Demo data (papers, notes, cover images in Storage) is created by `pnpm seed` (scripts/seed.ts),
+-- because uploading images needs the Storage API.

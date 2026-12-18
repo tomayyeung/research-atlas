@@ -1,0 +1,104 @@
+"use client";
+
+import clsx from "clsx";
+import { Toolbar } from "radix-ui";
+import type { ComponentProps, ReactNode } from "react";
+import { Icon, type IconName } from "@/components/icons/Icon";
+import { useIsApple, withShortcut } from "./shortcuts";
+
+/** Tool button look (design "Tool", 51:710): 28px high; active = selected background + strong border. */
+export function toolClass(active?: boolean, className?: string) {
+  return clsx(
+    "inline-flex h-7 shrink-0 items-center justify-center gap-[5px] border px-1.5 text-label whitespace-nowrap outline-none",
+    "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sel-line",
+    "disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45",
+    active
+      ? "border-line-strong bg-selected text-fg"
+      : "border-transparent text-fg-2 not-disabled:not-aria-disabled:hover:bg-subtle not-disabled:not-aria-disabled:hover:text-fg",
+    className,
+  );
+}
+
+/** The B / I / U / S glyphs (13/18; italic regular, the others semibold). */
+export function Glyph({ children, style }: { children: ReactNode; style: "bold" | "italic" | "underline" | "strike" }) {
+  return (
+    <span
+      aria-hidden
+      className={clsx(
+        "inline-block min-w-[11px] text-center text-[13px] leading-[18px]",
+        style === "italic" ? "font-normal italic" : "font-semibold",
+        style === "underline" && "underline underline-offset-2",
+        style === "strike" && "line-through",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+type Compact = "wide" | "narrow";
+
+/** Class for a tool's text label that turns icon-only below the `compact` width (still read out). */
+export function compactTextClass(compact?: Compact) {
+  return clsx(compact === "wide" && "max-[1400px]:sr-only", compact === "narrow" && "max-[1100px]:sr-only");
+}
+
+type ToolButtonProps = {
+  /** Accessible name (also the tooltip, with the shortcut). */
+  label: string;
+  shortcut?: string;
+  icon?: IconName;
+  glyph?: ReactNode;
+  /** Visible text next to the icon ("Link", "Table" …). */
+  text?: string;
+  /**
+   * Hide the visible text (icon only; the name and tooltip stay) on narrower windows, so the
+   * whole toolbar fits: "wide" below 1400px, "narrow" below 1100px.
+   */
+  compact?: Compact;
+  /** Toggle state; omit for plain actions. */
+  active?: boolean;
+  /** A feature that isn't available yet: shown disabled (but focusable) with this tooltip. */
+  unavailable?: string;
+} & Omit<ComponentProps<typeof Toolbar.Button>, "children">;
+
+/**
+ * A button in the formatting toolbar or the selection bubble. Mouse clicks don't take focus away
+ * from the document, so the selection stays where it was.
+ */
+export function ToolButton({
+  label,
+  shortcut,
+  icon,
+  glyph,
+  text,
+  active,
+  unavailable,
+  compact,
+  className,
+  onClick,
+  ...props
+}: ToolButtonProps) {
+  const apple = useIsApple();
+  return (
+    <Toolbar.Button
+      type="button"
+      aria-label={text === label ? undefined : label}
+      aria-pressed={active === undefined ? undefined : active}
+      aria-disabled={unavailable ? true : undefined}
+      title={unavailable ?? withShortcut(label, shortcut, apple)}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={unavailable ? undefined : onClick}
+      className={toolClass(active, className)}
+      {...props}
+    >
+      {icon && <Icon name={icon} size={16} />}
+      {glyph}
+      {text && <span className={compactTextClass(compact)}>{text}</span>}
+    </Toolbar.Button>
+  );
+}
+
+export function ToolSeparator({ className }: { className?: string }) {
+  return <Toolbar.Separator className={clsx("mx-[5px] h-5 w-px shrink-0 bg-line", className)} />;
+}

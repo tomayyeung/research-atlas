@@ -1,0 +1,12 @@
+.next
+node_modules
+pnpm-lock.yaml
+next-env.d.ts
+playwright-report
+test-results
+supabase/.temp
+supabase/config.jsonc
+src/components/icons/icon-data.ts
+design
+PROJECT_BRIEF.md
+AGENTS.md
