@@ -2,7 +2,6 @@
 
 import "./editor.css";
 
-import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
@@ -14,6 +13,8 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/toast";
 import type { EditorPageData } from "@/lib/data/notes";
 import { deriveNotes } from "@/lib/notes/derive";
+import { clearQueuedQuotes, peekQueuedQuotes, readCursor, saveCursor, type PendingQuote } from "@/lib/pending-insert";
+import { viewerHref } from "@/lib/pdf/links";
 import type { NotesDoc } from "@/lib/notes/schema";
 import { moveSection } from "@/lib/notes/sections";
 import { BlockHandle } from "./chrome/BlockHandle";
@@ -29,11 +30,19 @@ import { FormattingToolbar } from "./chrome/FormattingToolbar";
 import { LinkPopover, linkTargetFor, type LinkTarget } from "./chrome/LinkPopover";
 import { FOOTNOTES_ANCHOR, OutlinePanel } from "./chrome/OutlinePanel";
 import { PaperPanel } from "./chrome/PaperPanel";
+import { QuotePrompt } from "./chrome/QuotePicker";
+import { cursorOf, highlightQuote, insertedMessage, insertHighlightQuote, insertQueuedQuotes } from "./chrome/quotes";
 import { SelectionBubble } from "./chrome/SelectionBubble";
 import { StatusBar } from "./chrome/StatusBar";
 import { TableControls } from "./chrome/TableControls";
 import { scrollToId, useScrollSpy } from "./chrome/useScrollSpy";
-import { EditorDataProvider, type EditorData, type EditorFigure, type EditorHighlight } from "./EditorDataContext";
+import {
+  EditorDataProvider,
+  type EditorData,
+  type EditorFigure,
+  type EditorHighlight,
+  type PdfTarget,
+} from "./EditorDataContext";
 import { INTEGRITY_META, notesExtensions } from "./extensions";
 import { MarkdownView, type MarkdownViewHandle } from "./MarkdownView";
 import { flushPendingEdits } from "./chrome/autosaver";
@@ -50,6 +59,8 @@ function plainDoc(editor: Editor): NotesDoc {
 }
 
 const INFO_DELAY_MS = 300;
+/** How soon after the caret moves it is remembered for quotes inserted from the PDF viewer. */
+const CURSOR_DELAY_MS = 400;
 /** Signed figure URLs last an hour; re-sign them before they expire. */
 const FIGURE_REFRESH_MS = 45 * 60 * 1000;
 
@@ -218,9 +229,21 @@ function EditorScreen({ data }: { data: EditorPageData }) {
     return () => clearInterval(timer);
   }, [refreshFigures]);
 
+  /** Opening the PDF viewer from a node view or picker (the leave flow is defined below). */
+  const openPdfRef = useRef<(target?: PdfTarget) => void>(() => {});
+  const openPdfFromData = useCallback((target?: PdfTarget) => openPdfRef.current(target), []);
+
   const editorData = useMemo<EditorData>(
-    () => ({ paperId, figures, highlights: data.highlights, uploadFigure, refreshFigures }),
-    [paperId, figures, data.highlights, uploadFigure, refreshFigures],
+    () => ({
+      paperId,
+      figures,
+      highlights: data.highlights,
+      pdf: data.paper.pdf,
+      openPdf: openPdfFromData,
+      uploadFigure,
+      refreshFigures,
+    }),
+    [paperId, figures, data.highlights, data.paper.pdf, openPdfFromData, uploadFigure, refreshFigures],
   );
 
   useEffect(() => {
@@ -298,14 +321,54 @@ function EditorScreen({ data }: { data: EditorPageData }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [saver]);
 
+  // --- The cursor, for quotes inserted from the PDF viewer --------------------------------------
+
+  /** Whether the user has been in the document this session (before that, the caret means nothing). */
+  const cursorTouched = useRef(false);
+  const cursorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Remember the caret now (the viewer's "Insert into notes" puts quotes there). */
+  const rememberCursor = useCallback(() => {
+    if (cursorTimer.current) clearTimeout(cursorTimer.current);
+    cursorTimer.current = null;
+    const current = editorRef.current;
+    if (!current || current.isDestroyed || !cursorTouched.current || modeRef.current !== "edit") return;
+    saveCursor(paperId, cursorOf(current.state));
+  }, [paperId]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const onFocus = () => {
+      cursorTouched.current = true;
+    };
+    const schedule = () => {
+      if (!cursorTouched.current) return;
+      if (cursorTimer.current) clearTimeout(cursorTimer.current);
+      cursorTimer.current = setTimeout(rememberCursor, CURSOR_DELAY_MS);
+    };
+    editor.on("focus", onFocus);
+    editor.on("selectionUpdate", schedule);
+    editor.on("update", schedule);
+    return () => {
+      editor.off("focus", onFocus);
+      editor.off("selectionUpdate", schedule);
+      editor.off("update", schedule);
+      // Leaving with a move not remembered yet: remember it now.
+      if (cursorTimer.current) rememberCursor();
+    };
+  }, [editor, rememberCursor]);
+
   // --- Leaving ---------------------------------------------------------------------------------
 
   const savedInSession = () => saver.getState().revision !== data.notes.revision;
   /** Whether the document differs from the one the editor opened with. */
   const changedInSession = () => docKey(getDoc()) !== openingKey;
 
-  // Replace, not push: browser Back from the entry page shouldn't return to a finished session.
-  const leave = () => router.replace(entryHref);
+  // Replace, not push: browser Back from the entry page (or the PDF viewer) shouldn't return to a
+  // finished session.
+  const leave = (href = entryHref) => router.replace(href);
+  /** Where "Leave without saving" (after a failed save on the way out) goes. */
+  const leaveTarget = useRef(entryHref);
 
   /** This session's local draft is no longer needed (one an earlier session left stays until the user decides). */
   const dropLocalDraft = () => {
@@ -313,10 +376,10 @@ function EditorScreen({ data }: { data: EditorPageData }) {
   };
 
   /** Leave without saving because nothing changed (edits that were undone don't count). */
-  const leaveUnchanged = () => {
+  const leaveUnchanged = (href = entryHref) => {
     saver.forget();
     dropLocalDraft();
-    leave();
+    leave(href);
   };
 
   const done = async (confirmed = false) => {
@@ -333,19 +396,40 @@ function EditorScreen({ data }: { data: EditorPageData }) {
     leave();
   };
 
-  const back = async (confirmed = false) => {
-    if (!confirmed && !markdownReady(() => void back(true))) return;
+  /**
+   * Save and go to `href` (Back to entry, the PDF viewer). The session's end is kept in History
+   * (unless it's already there); if the save fails, ask before leaving without it.
+   */
+  const leaveSaving = async (href: string, action: "back" | "pdf") => {
     flushPendingEdits();
-    if (!savedInSession() && !changedInSession()) return leaveUnchanged();
-    // The session's end is kept in History (unless it's already there).
-    setBusy("back");
+    rememberCursor();
+    leaveTarget.current = href;
+    if (!savedInSession() && !changedInSession()) return leaveUnchanged(href);
+    setBusy(action);
     const result = await saver.flush("leave");
     if (!result.ok) {
       setBusy(null);
       return setDialog("leave");
     }
-    leave();
+    leave(href);
   };
+
+  const back = (confirmed = false) => {
+    if (busy) return;
+    if (!confirmed && !markdownReady(() => back(true))) return;
+    void leaveSaving(entryHref, "back");
+  };
+
+  /** Open the full-screen PDF viewer (its Back / Done return here, to a new session on the saved notes). */
+  const openPdf = (target: PdfTarget = {}, confirmed = false) => {
+    if (busy || !data.paper.pdf) return;
+    if (!confirmed && !markdownReady(() => openPdf(target, true))) return;
+    void leaveSaving(viewerHref(paperId, { ...target, from: "editor" }), "pdf");
+  };
+
+  useEffect(() => {
+    openPdfRef.current = openPdf;
+  });
 
   const cancel = async () => {
     flushPendingEdits();
@@ -404,7 +488,7 @@ function EditorScreen({ data }: { data: EditorPageData }) {
   const leaveWithoutSaving = () => {
     saver.forget();
     setBusy("back");
-    leave();
+    leave(leaveTarget.current);
   };
 
   /** Load the unsaved changes an earlier session left on this device, and save them. */
@@ -459,25 +543,49 @@ function EditorScreen({ data }: { data: EditorPageData }) {
 
   // --- From the paper --------------------------------------------------------------------------
 
-  const insertQuote = (highlight: EditorHighlight) =>
-    editor
-      ?.chain()
-      .focus()
-      .command(({ tr }) => {
-        // From the middle of a paragraph, the quote goes after it rather than splitting it.
-        const { $to } = tr.selection;
-        if ($to.parent.isTextblock && $to.parent.content.size > 0) {
-          tr.setSelection(TextSelection.create(tr.doc, $to.end()));
-        }
-        return true;
-      })
-      .insertPaperQuote({
-        text: highlight.quote,
-        page: highlight.page,
-        section: highlight.sectionLabel,
-        highlightId: highlight.id,
-      })
-      .run();
+  const insertQuote = (highlight: EditorHighlight) => {
+    if (editor) insertHighlightQuote(editor, highlightQuote(highlight));
+  };
+
+  /**
+   * Quotes the PDF viewer queued with "Insert into notes" (it then opened this editor). Read once
+   * per session, and inserted at the last cursor once the visual editor can take them: not while a
+   * recovered draft awaits a decision (restoring it would replace them), in Preview / Markdown
+   * view, or while leaving. They stay queued on this device until inserted, so leaving first keeps
+   * them for the next visit. Inserting is an edit like any other (it saves a fresh template too).
+   */
+  const queuedQuotes = useRef<PendingQuote[] | null>(null);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    queuedQuotes.current ??= peekQueuedQuotes(paperId);
+    const quotes = queuedQuotes.current;
+    if (!quotes.length || recovered || mode !== "edit" || locked) return;
+    queuedQuotes.current = [];
+    const { first, count } = insertQueuedQuotes(editor, quotes, readCursor(paperId));
+    clearQueuedQuotes(paperId);
+    if (count === 0) {
+      toast.error("Couldn’t insert the quote from the PDF", "Insert it from the From the paper panel instead.");
+      return;
+    }
+    if (count < quotes.length) {
+      const missed = quotes.length - count;
+      toast.error(
+        insertedMessage(count),
+        `${missed} more couldn’t be inserted. Insert ${missed === 1 ? "it" : "them"} from the From the paper panel.`,
+      );
+    }
+    cursorTouched.current = true;
+    editor.commands.focus(undefined, { scrollIntoView: false });
+    // Once the quote's node view is on screen.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (editor.isDestroyed || first === null) return;
+        const dom = editor.view.nodeDOM(first);
+        if (dom instanceof HTMLElement) dom.scrollIntoView({ block: "center" });
+      }),
+    );
+    if (count === quotes.length) toast.success(insertedMessage(count));
+  }, [editor, paperId, recovered, mode, locked, toast]);
 
   // --- Render ----------------------------------------------------------------------------------
 
@@ -570,6 +678,7 @@ function EditorScreen({ data }: { data: EditorPageData }) {
                     <BlockHandle editor={editor} sheet={sheet} />
                     <TableControls editor={editor} sheet={sheet} />
                     <SelectionBubble editor={editor} scrollTarget={scroller} onLink={openLink} />
+                    <QuotePrompt editor={editor} />
                   </>
                 )}
               </div>
@@ -595,11 +704,22 @@ function EditorScreen({ data }: { data: EditorPageData }) {
             )}
           </main>
           <PaperPanel
+            paperId={paperId}
             subtitle={paperSubtitle(data.paper)}
+            pdf={data.paper.pdf}
             highlights={data.highlights}
-            disabledReason={mode === "edit" && editor ? null : "Switch back to editing to insert from the paper"}
+            disabledReason={
+              locked
+                ? "Leaving the editor"
+                : mode === "edit" && editor
+                  ? null
+                  : "Switch back to editing to insert from the paper"
+            }
+            leaving={busy === "pdf" ? "pdf" : busy ? "other" : null}
             onInsertQuote={insertQuote}
             onCitePage={(page) => editor?.chain().focus().insertPageChip(page).run()}
+            onOpenPdf={(target) => openPdf(target)}
+            onOpenEntry={() => back()}
           />
         </div>
         <StatusBar

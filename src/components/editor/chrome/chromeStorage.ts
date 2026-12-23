@@ -2,7 +2,7 @@ import { Extension, type Editor } from "@tiptap/core";
 import type { EditorData } from "../EditorDataContext";
 
 /**
- * What the chrome's extensions need from React: the paper data, the link popover and the page prompt. Kept in the
+ * What the chrome's extensions need from React: the paper data, the link popover, the page prompt and the quote picker. Kept in the
  * editor's own storage (see `connectChrome`), so it always belongs to the live editor instance.
  */
 export type ChromeStorage = {
@@ -10,6 +10,8 @@ export type ChromeStorage = {
   openLink: () => void;
   /** Ask for a page number at the caret, then insert a page chip ("Page citation" block). */
   openPagePrompt: (() => void) | null;
+  /** Pick a saved highlight at the caret and insert it as a quote ("Quote from paper" block). */
+  openQuotePicker: (() => void) | null;
 };
 
 declare module "@tiptap/core" {
@@ -22,7 +24,7 @@ export const Chrome = Extension.create<object, ChromeStorage>({
   name: "chrome",
 
   addStorage() {
-    return { data: null, openLink: () => {}, openPagePrompt: null };
+    return { data: null, openLink: () => {}, openPagePrompt: null, openQuotePicker: null };
   },
 
   addKeyboardShortcuts() {

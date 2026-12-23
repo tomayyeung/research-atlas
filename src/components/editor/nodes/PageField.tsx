@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { inputClass } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlays";
 import { MAX_PAGE } from "@/lib/notes/limits";
+import { useEditorData } from "../EditorDataContext";
 import { parsePage } from "../extensions/pageChip";
 import { useTokenTrigger } from "./usePendingEdit";
 
@@ -14,9 +15,10 @@ const chip =
   "inline-flex shrink-0 items-center gap-[3px] border py-px pr-[5px] pl-1 align-baseline font-mono text-mono-sm not-italic";
 
 /**
- * A "p. 4" chip that opens a small popover to change (or clear / remove) the page. Used by inline
- * page chips, figures and quotes from the paper. The chip carries `data-node-edit` so Enter on a
- * selected atom opens it (see NodeViewKeys).
+ * A "p. 4" chip that opens a small popover to change (or clear / remove) the page and, when the
+ * paper has a PDF, to open that page in the viewer. Used by inline page chips, figures and quotes
+ * from the paper. The chip carries `data-node-edit` so Enter on a selected atom opens it (see
+ * NodeViewKeys).
  */
 export function PageField({
   page,
@@ -26,6 +28,7 @@ export function PageField({
   autoOpenToken = 0,
   onClosed,
   emptyLabel = "Add page",
+  highlightId = null,
   className,
 }: {
   page: number | null;
@@ -38,9 +41,13 @@ export function PageField({
   /** Called after the popover closes (e.g. to put the caret back in the document). */
   onClosed?: () => void;
   emptyLabel?: string;
+  /** The saved highlight this page belongs to (quotes from the paper): the viewer opens at it while it exists. */
+  highlightId?: string | null;
   className?: string;
 }) {
   const inputId = useId();
+  const { pdf, highlights, openPdf } = useEditorData();
+  const highlight = highlightId ? highlights.find((h) => h.id === highlightId && h.page === page) : undefined;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(page ? String(page) : "");
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +86,7 @@ export function PageField({
         <button
           type="button"
           data-node-edit=""
-          aria-label={page ? `Page ${page}. Change page` : emptyLabel}
+          aria-label={page ? `Page ${page}. ${pdf ? "Open in the PDF or change page" : "Change page"}` : emptyLabel}
           title={page ? `Page ${page} of the PDF` : emptyLabel}
           className={clsx(
             chip,
@@ -95,7 +102,7 @@ export function PageField({
       </PopoverTrigger>
       <PopoverContent
         aria-label="Page in the PDF"
-        className="w-[220px] p-3"
+        className="w-[220px] p-0"
         onCloseAutoFocus={(event) => {
           if (onClosed) {
             event.preventDefault();
@@ -103,7 +110,20 @@ export function PageField({
           }
         }}
       >
-        <form onSubmit={submit} className="flex flex-col gap-2 font-sans">
+        {pdf && page && (
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              openPdf({ page, highlight: highlight?.id });
+            }}
+            className="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-left font-sans text-label text-link not-italic hover:bg-subtle"
+          >
+            <Icon name="external" size={14} />
+            Open p. {page} in the PDF
+          </button>
+        )}
+        <form onSubmit={submit} className="flex flex-col gap-2 p-3 font-sans">
           <label htmlFor={inputId} className="text-label text-fg-2">
             Page in the PDF
           </label>

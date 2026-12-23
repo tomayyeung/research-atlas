@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/icons/Icon";
-import type { HighlightInfo } from "@/lib/data/papers";
+import type { HighlightInfo, PdfInfo } from "@/lib/data/papers";
 import { OriginalPaperPanel } from "./OriginalPaperPanel";
 
 /** Three-column entry body: outline · notes · original paper (collapsible). */
@@ -13,7 +13,13 @@ export function EntryBody({
 }: {
   outline: ReactNode;
   notes: ReactNode;
-  paper: { sourceUrl: string | null; hasPdf: boolean; highlights: HighlightInfo[] };
+  paper: {
+    id: string;
+    sourceUrl: string | null;
+    pdf: PdfInfo | null;
+    canFindOpenAccess: boolean;
+    highlights: HighlightInfo[];
+  };
 }) {
   const [panelOpen, setPanelOpen] = useState(true);
 
@@ -27,8 +33,10 @@ export function EntryBody({
         <div className="hidden w-[460px] shrink-0 border-l border-line bg-surface lg:block">
           <div className="sticky top-10 max-h-[calc(100vh-40px)] overflow-y-auto">
             <OriginalPaperPanel
+              paperId={paper.id}
               sourceUrl={paper.sourceUrl}
-              hasPdf={paper.hasPdf}
+              pdf={paper.pdf}
+              canFindOpenAccess={paper.canFindOpenAccess}
               highlights={paper.highlights}
               onCollapse={() => setPanelOpen(false)}
             />

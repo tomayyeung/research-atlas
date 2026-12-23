@@ -5,7 +5,7 @@ import { PluginKey } from "@tiptap/pm/state";
 import { ReactRenderer } from "@tiptap/react";
 import { Suggestion, type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { forwardRef, useEffect, useId, useImperativeHandle, useState } from "react";
-import { filterBlocks, type BlockAction } from "../blocks";
+import { availableBlocks, filterBlocks, type BlockAction } from "../blocks";
 import { activeIndex, BlockMenuList, nextEnabled } from "./BlockMenuList";
 import { chromeData } from "./chromeStorage";
 
@@ -109,10 +109,10 @@ export const SlashCommands = Extension.create({
         allowSpaces: true,
         allow: ({ editor, state, range }) =>
           !inCode(editor, range) && keepSlashMenuOpen(state.doc.textBetween(range.from + 1, range.to, "\0", "\0")),
-        items: ({ query }) => filterBlocks(query),
+        items: ({ query, editor }) => filterBlocks(query, availableBlocks(chromeData(editor))),
         command: ({ editor, range, props: block }) => {
           const data = chromeData(editor);
-          if (block.disabledReason || !data) return;
+          if (!data || availableBlocks(data, [block])[0]?.disabledReason) return;
           editor.chain().focus().deleteRange(range).run();
           block.run(editor, data);
         },

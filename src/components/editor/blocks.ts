@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import type { IconName } from "@/components/icons/Icon";
 import type { EditorData } from "./EditorDataContext";
+import { quotePickerUnavailable } from "./chrome/quotes";
 import { ensureParagraphAfter, insertBlockAndContinue } from "./extensions/caret";
 
 /**
@@ -21,12 +22,13 @@ export type BlockAction = {
   shortcut?: string;
   /** When set the block can't be used yet; show it disabled with this text as the tooltip. */
   disabledReason?: string;
+  /** Why the block can't be used with this paper's data right now, or null (see `availableBlocks`). */
+  unavailable?: (ctx: EditorData) => string | null;
   run: (editor: Editor, ctx: EditorData) => void;
   isActive?: (editor: Editor) => boolean;
 };
 
 const COMMENTS_LATER = "Comments arrive in a later milestone";
-const PDF_LATER = "PDF viewer arrives in M3. Saved highlights can be inserted from the From the paper panel.";
 
 export const BLOCKS: BlockAction[] = [
   {
@@ -198,8 +200,9 @@ export const BLOCKS: BlockAction[] = [
     description: "Quote a passage you highlighted in the PDF.",
     icon: "cite",
     keywords: ["highlight", "excerpt", "pdf"],
-    disabledReason: PDF_LATER,
-    run: () => {},
+    unavailable: (ctx) => quotePickerUnavailable(ctx),
+    // Pick one of the saved highlights at the caret (the chrome's quote picker).
+    run: (editor) => editor.storage.chrome?.openQuotePicker?.(),
     isActive: (editor) => editor.isActive("paperQuote"),
   },
   {
@@ -212,6 +215,15 @@ export const BLOCKS: BlockAction[] = [
     run: () => {},
   },
 ];
+
+/** The catalog with each block's availability for this paper filled in (`unavailable` → `disabledReason`). */
+export function availableBlocks(ctx: EditorData | null, blocks: BlockAction[] = BLOCKS): BlockAction[] {
+  if (!ctx) return blocks;
+  return blocks.map((block) => {
+    const reason = block.disabledReason ?? block.unavailable?.(ctx) ?? undefined;
+    return reason === block.disabledReason ? block : { ...block, disabledReason: reason };
+  });
+}
 
 export function getBlock(id: string): BlockAction | undefined {
   return BLOCKS.find((block) => block.id === id);

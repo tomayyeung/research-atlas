@@ -7,7 +7,7 @@ import { useEffect, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Icon } from "@/components/icons/Icon";
 import { inputClass } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlays";
-import { filterBlocks, type BlockAction } from "../blocks";
+import { availableBlocks, filterBlocks, type BlockAction } from "../blocks";
 import { useEditorData } from "../EditorDataContext";
 import { activeIndex, BlockMenuList, nextEnabled } from "./BlockMenuList";
 
@@ -196,8 +196,9 @@ export function BlockHandle({ editor, sheet }: { editor: Editor; sheet: HTMLElem
 
 /** Filter field + block list, for the handle's "+". */
 function BlockPicker({ onChoose }: { onChoose: (block: BlockAction) => void }) {
+  const data = useEditorData();
   const [query, setQuery] = useState("");
-  const items = filterBlocks(query);
+  const items = filterBlocks(query, availableBlocks(data));
   const [picked, setPicked] = useState({ query, index: -1 });
   const active = activeIndex(items, picked, query);
 

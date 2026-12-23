@@ -102,7 +102,8 @@ describe("toEditorFigure", () => {
 });
 
 describe("block menu keyboard helpers", () => {
-  const items = filterBlocks("quote");
+  // "Code block", "Comment" (not available yet), "Finding", "Table" …
+  const items = filterBlocks("co");
 
   it("skips blocks that aren't available yet", () => {
     const disabled = items.findIndex((b) => b.disabledReason);
@@ -126,7 +127,7 @@ describe("block menu keyboard helpers", () => {
     expect(activeIndex(BLOCKS, { query: "", index: -1 }, "")).toBe(firstEnabled(BLOCKS));
     expect(activeIndex(BLOCKS, { query: "", index: 3 }, "")).toBe(3);
     // Items for a new query (or that arrived after the query changed) start at the top again.
-    expect(activeIndex(items, { query: "", index: 3 }, "quote")).toBe(firstEnabled(items));
+    expect(activeIndex(items, { query: "", index: 3 }, "co")).toBe(firstEnabled(items));
     expect(nextEnabled([], 0, 1)).toBe(-1);
   });
 });

@@ -22,7 +22,7 @@ export function PaperQuoteView({ node, updateAttributes }: ReactNodeViewProps) {
           data-placeholder="Quote from the paper"
         />
         <footer contentEditable={false} className="flex items-center gap-1.5 font-sans not-italic">
-          <PageField page={page} onChange={(next) => updateAttributes({ page: next })} />
+          <PageField page={page} highlightId={highlightId} onChange={(next) => updateAttributes({ page: next })} />
           {caption && <span className="text-caption text-fg-3">{caption}</span>}
         </footer>
       </div>

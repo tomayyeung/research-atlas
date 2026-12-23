@@ -17,6 +17,7 @@ import { getPaperDetail, getTemplate, type PaperDetail } from "@/lib/data/papers
 import { DEFAULT_TEMPLATE } from "@/lib/domain";
 import { formatCount, shortCitation, yearOf } from "@/lib/format";
 import { deriveNotes } from "@/lib/notes/derive";
+import { viewerHref } from "@/lib/pdf/links";
 
 export const metadata: Metadata = { title: "Paper" };
 
@@ -125,6 +126,8 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
             ctx={{
               figures,
               citation,
+              // Page chips open the PDF viewer, only here in the owner's own view and only with a PDF.
+              pageHref: paper.pdf ? (page) => viewerHref(paper.id, { page }) : undefined,
               emptySectionHint: (title) => (
                 <Link href={`/papers/${paper.id}/edit`} className="text-link hover:underline">
                   Add {title.toLowerCase()}
@@ -193,7 +196,13 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
           </>
         }
         notes={notesCard}
-        paper={{ sourceUrl: paper.sourceUrl, hasPdf: paper.hasPdf, highlights: paper.highlights }}
+        paper={{
+          id: paper.id,
+          sourceUrl: paper.sourceUrl,
+          pdf: paper.pdf,
+          canFindOpenAccess: Boolean(paper.doi || paper.arxivId),
+          highlights: paper.highlights,
+        }}
       />
     </>
   );

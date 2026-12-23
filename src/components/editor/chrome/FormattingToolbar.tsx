@@ -17,6 +17,8 @@ import {
 import { getBlock } from "../blocks";
 import { useEditorData, type EditorFigure } from "../EditorDataContext";
 import { FigurePicker } from "../nodes/FigurePicker";
+import { QuotePicker } from "./QuotePicker";
+import { highlightQuote, insertHighlightQuote, quotePickerUnavailable } from "./quotes";
 import { SHORTCUTS } from "./shortcuts";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { selectionTableHasHeader, TableMenuItems } from "./TableControls";
@@ -29,7 +31,6 @@ const STYLES = [
 ] as const;
 
 const COMMENTS_LATER = "Comments arrive in a later milestone";
-const PDF_LATER = "PDF viewer arrives in M3. Saved highlights can be inserted from the From the paper panel.";
 
 function toolbarState(editor: Editor) {
   return {
@@ -220,13 +221,7 @@ export function FormattingToolbar({
           disabled={off}
           onClick={block("footnote")}
         />
-        <ToolButton
-          icon="cite"
-          text="Quote from paper"
-          compact="wide"
-          label="Quote from paper"
-          unavailable={PDF_LATER}
-        />
+        <QuoteTool editor={editor} disabled={off} />
         <ToolButton icon="message" text="Comment" compact="wide" label="Comment" unavailable={COMMENTS_LATER} />
       </div>
       <div className="w-4 shrink-0" />
@@ -328,6 +323,58 @@ function ImageTool({ editor, disabled }: { editor: Editor; disabled: boolean }) 
       >
         <p className="mb-2.5 text-title">Insert an image</p>
         <FigurePicker onPick={insert} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Quote from paper: pick one of the saved highlights and insert it as a quote. */
+function QuoteTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
+  const data = useEditorData();
+  const [open, setOpen] = useState(false);
+  const unavailable = quotePickerUnavailable(data);
+  if (unavailable) {
+    return (
+      <ToolButton
+        icon="cite"
+        text="Quote from paper"
+        compact="wide"
+        label="Quote from paper"
+        unavailable={unavailable}
+      />
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Toolbar.Button
+          type="button"
+          disabled={disabled}
+          title="Quote from paper: insert one of your saved highlights"
+          className={toolClass(open)}
+        >
+          <Icon name="cite" size={16} />
+          <span className={compactTextClass("wide")}>Quote from paper</span>
+        </Toolbar.Button>
+      </PopoverTrigger>
+      <PopoverContent
+        aria-label="Quote from paper"
+        className="w-[400px] p-0"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (!editor.isDestroyed && editor.isEditable) editor.commands.focus();
+        }}
+      >
+        <QuotePicker
+          onPick={(highlight) => {
+            setOpen(false);
+            insertHighlightQuote(editor, highlightQuote(highlight));
+          }}
+          onOpenPdf={() => {
+            setOpen(false);
+            data.openPdf();
+          }}
+        />
       </PopoverContent>
     </Popover>
   );

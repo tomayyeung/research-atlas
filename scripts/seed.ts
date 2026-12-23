@@ -1,5 +1,6 @@
 /**
- * Seed a demo account with ~12 sample papers (brief §9, M0).
+ * Seed a demo account with ~12 sample papers (brief §9, M0), most with a generated demo PDF
+ * (scripts/seed-pdf.ts) whose page text is extracted and stored like an uploaded one.
  *
  *   pnpm seed            # requires `supabase start` and .env.local
  *
@@ -31,6 +32,8 @@ import {
 } from "../src/lib/notes/builders";
 import { deriveNotes } from "../src/lib/notes/derive";
 import type { NotesDoc } from "../src/lib/notes/schema";
+import { extractPdf } from "../src/lib/pdf/extract-core";
+import { checkSeedPdf, renderSeedPdf } from "./seed-pdf";
 
 config({ path: ".env.local" });
 
@@ -99,6 +102,10 @@ type SeedPaper = {
   notes: ((fig: Record<string, string>) => NotesDoc) | null;
   addedDaysAgo: number;
   modifiedMinutesAgo: number;
+  /** Pages of the generated demo PDF (default 8–12). */
+  pdfPages?: number;
+  /** Leave the paper without a PDF (shows the attach state). */
+  noPdf?: boolean;
 };
 
 const DAY = 24 * 60;
@@ -322,6 +329,7 @@ const PAPERS: SeedPaper[] = [
         h2("Tags", "tags"),
       ),
     addedDaysAgo: 41,
+    pdfPages: 18,
     modifiedMinutesAgo: 25,
   },
   {
@@ -1007,6 +1015,7 @@ const PAPERS: SeedPaper[] = [
         "Tags",
       ]),
     addedDaysAgo: 6,
+    noPdf: true,
     modifiedMinutesAgo: 6 * DAY,
   },
   {
@@ -1046,6 +1055,7 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: null,
     addedDaysAgo: 0.1,
+    noPdf: true,
     modifiedMinutesAgo: 140,
   },
 ];
@@ -1065,15 +1075,74 @@ async function deleteDemoUser() {
 }
 
 async function deleteUserAndFiles(userId: string) {
-  // Storage objects aren't removed by the auth cascade; delete the user's folder first.
-  const folders = await admin.storage.from("figures").list(userId, { limit: 1000 });
-  for (const folder of folders.data ?? []) {
-    const files = await admin.storage.from("figures").list(`${userId}/${folder.name}`, { limit: 1000 });
-    const paths = (files.data ?? []).map((f) => `${userId}/${folder.name}/${f.name}`);
-    if (paths.length) await admin.storage.from("figures").remove(paths);
+  // Storage objects aren't removed by the auth cascade; delete the user's folders first.
+  for (const bucket of ["figures", "pdfs"]) {
+    const folders = await admin.storage.from(bucket).list(userId, { limit: 1000 });
+    for (const folder of folders.data ?? []) {
+      const files = await admin.storage.from(bucket).list(`${userId}/${folder.name}`, { limit: 1000 });
+      const paths = (files.data ?? []).map((f) => `${userId}/${folder.name}/${f.name}`);
+      if (paths.length) await admin.storage.from(bucket).remove(paths);
+    }
   }
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) throw error;
+}
+
+/**
+ * Generate the paper's demo PDF, store it and its page text, and point the paper at it. Done with
+ * the admin client directly: attach_pdf checks auth.uid(), which the service role doesn't have.
+ */
+async function seedPdf(seed: SeedPaper, ownerId: string, paperId: string, addedAt: string) {
+  const input = {
+    title: seed.title,
+    authors: seed.authors,
+    journal: seed.journal,
+    volume: seed.volume,
+    issue: seed.issue,
+    pages: seed.pages,
+    published: seed.published,
+    doi: seed.doi,
+    tags: seed.tags,
+    figures: seed.figures.map((f) => ({ ...f, imagePath: join(COVERS, `${f.image}.png`) })),
+    highlights: seed.highlights ?? [],
+    pageCount: seed.pdfPages,
+  };
+  const bytes = await renderSeedPdf(input);
+  const extracted = await extractPdf(bytes);
+  const problems = checkSeedPdf(input, extracted);
+  if (problems.length) throw new Error(`demo PDF for "${seed.title}":\n  ${problems.join("\n  ")}`);
+
+  const path = `${ownerId}/${paperId}/${crypto.randomUUID()}.pdf`;
+  const upload = await admin.storage.from("pdfs").upload(path, bytes, { contentType: "application/pdf" });
+  if (upload.error) throw new Error(`upload PDF: ${upload.error.message}`);
+  must(
+    await admin.from("paper_pages").insert(
+      extracted.pages.map((pg) => ({
+        paper_id: paperId,
+        owner_id: ownerId,
+        page: pg.page,
+        text: pg.text,
+        headings: pg.headings,
+      })),
+    ),
+    "insert PDF page text",
+  );
+  const family = seed.authors[0]?.[1] ?? "paper";
+  must(
+    await admin
+      .from("papers")
+      .update({
+        pdf_path: path,
+        pdf_filename: `${family}_${seed.published.slice(0, 4)}_${seed.journal}.pdf`.replace(/[^\p{L}\p{N}._-]+/gu, "_"),
+        pdf_size_bytes: bytes.byteLength,
+        pdf_page_count: extracted.pageCount,
+        pdf_added_at: addedAt,
+        pdf_source: "upload",
+        pdf_text_status: extracted.textStatus,
+      })
+      .eq("id", paperId),
+    "attach PDF",
+  );
 }
 
 function ago(minutes: number): string {
@@ -1224,6 +1293,8 @@ async function main() {
         "insert highlights",
       );
     }
+
+    if (!seed.noPdf) await seedPdf(seed, ownerId, paperId, createdAt);
 
     if (seed.notes) {
       const notesDoc = seed.notes(figureIds);

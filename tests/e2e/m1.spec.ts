@@ -82,9 +82,8 @@ test("new user: sign up, add a paper, create notes, set status and flags", async
   await dialog.getByLabel("Journal").fill("Journal of Tests");
   await dialog.getByLabel("Published").fill("2024-05-02");
   await dialog.getByLabel("DOI").fill(`10.9999/E2E.${Date.now()}`);
-  await dialog
-    .locator('input[type="file"]')
-    .setInputFiles(join(process.cwd(), "supabase/seed-assets/covers/confocal.png"));
+  // The cover image input (the dialog also has one for the PDF).
+  await dialog.locator("#ap-cover").setInputFiles(join(process.cwd(), "supabase/seed-assets/covers/confocal.png"));
   // New accounts have only the Topic type; create "Organism" from the type menu.
   await dialog.getByRole("button", { name: "Tag type: Topic" }).click();
   await expect(page.getByRole("menuitemradio")).toHaveText(["Topic"]);

@@ -21,7 +21,7 @@ export function parsePage(value: unknown): number | null {
   return Number.isInteger(page) && page >= MIN_PAGE && page <= MAX_PAGE ? page : null;
 }
 
-/** Inline "p. 4" reference into the PDF (links into the viewer from M3). */
+/** Inline "p. 4" reference into the PDF (its popover opens that page in the viewer). */
 export const PageChip = Node.create({
   name: "pageChip",
   group: "inline",

@@ -337,6 +337,39 @@ export type Database = {
           },
         ];
       };
+      paper_pages: {
+        Row: {
+          headings: NonNullable<Json>;
+          owner_id: string;
+          page: number;
+          paper_id: string;
+          text: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          headings?: NonNullable<Json>;
+          owner_id?: string;
+          page: number;
+          paper_id: string;
+          text?: string;
+        };
+        Update: {
+          headings?: NonNullable<Json>;
+          owner_id?: string;
+          page?: number;
+          paper_id?: string;
+          text?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "paper_pages_paper_id_owner_id_fkey";
+            columns: ["paper_id", "owner_id"];
+            isOneToOne: false;
+            referencedRelation: "papers";
+            referencedColumns: ["id", "owner_id"];
+          },
+        ];
+      };
       paper_tags: {
         Row: {
           created_at: string;
@@ -388,7 +421,13 @@ export type Database = {
           my_research: boolean;
           owner_id: string;
           pages: string | null;
+          pdf_added_at: string | null;
+          pdf_filename: string | null;
+          pdf_page_count: number | null;
           pdf_path: string | null;
+          pdf_size_bytes: number | null;
+          pdf_source: string | null;
+          pdf_text_status: string | null;
           pmid: string | null;
           published_on: string | null;
           published_precision: Database["public"]["Enums"]["date_precision"];
@@ -415,7 +454,13 @@ export type Database = {
           my_research?: boolean;
           owner_id?: string;
           pages?: string | null;
+          pdf_added_at?: string | null;
+          pdf_filename?: string | null;
+          pdf_page_count?: number | null;
           pdf_path?: string | null;
+          pdf_size_bytes?: number | null;
+          pdf_source?: string | null;
+          pdf_text_status?: string | null;
           pmid?: string | null;
           published_on?: string | null;
           published_precision?: Database["public"]["Enums"]["date_precision"];
@@ -441,7 +486,13 @@ export type Database = {
           my_research?: boolean;
           owner_id?: string;
           pages?: string | null;
+          pdf_added_at?: string | null;
+          pdf_filename?: string | null;
+          pdf_page_count?: number | null;
           pdf_path?: string | null;
+          pdf_size_bytes?: number | null;
+          pdf_source?: string | null;
+          pdf_text_status?: string | null;
           pmid?: string | null;
           published_on?: string | null;
           published_precision?: Database["public"]["Enums"]["date_precision"];
@@ -606,7 +657,21 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      attach_pdf: {
+        Args: {
+          p_filename: string;
+          p_page_count: number;
+          p_pages: Json;
+          p_paper_id: string;
+          p_path: string;
+          p_size_bytes: number;
+          p_source: string;
+          p_text_status: string;
+        };
+        Returns: string;
+      };
       delete_tag_type: { Args: { move_to?: string; tag_type_id: string }; Returns: undefined };
+      detach_pdf: { Args: { p_paper_id: string }; Returns: string };
       discard_new_note: { Args: { p_expected_revision: number; p_paper_id: string }; Returns: undefined };
       ensure_tag: { Args: { tag_name: string; tag_type_id: string }; Returns: string };
       save_note: {
@@ -627,6 +692,13 @@ export type Database = {
           new_revision: number;
           saved_at: string;
           snapshot_taken: boolean;
+        }[];
+      };
+      search_paper_text: {
+        Args: { p_paper_id: string; p_query: string };
+        Returns: {
+          page: number;
+          text: string;
         }[];
       };
       search_papers: {

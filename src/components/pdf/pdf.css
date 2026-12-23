@@ -1,0 +1,47 @@
+/* Research Atlas styling on top of PDF.js's viewer CSS (pdfjs-dist/web/pdf_viewer.css). */
+
+.ra-pdf-container .pdfViewer {
+  padding: 20px 0;
+}
+
+.ra-pdf-container .pdfViewer .page {
+  margin: 0 auto 20px;
+  border: 0;
+  box-shadow: 0 1px 4px 0 rgb(0 0 0 / 14%);
+  background-color: #fff;
+}
+
+/* Find-in-PDF matches: the app's selection colors rather than PDF.js's defaults. */
+.ra-pdf-container .textLayer .highlight {
+  --highlight-bg-color: rgb(47 111 168 / 25%);
+  --highlight-selected-bg-color: rgb(47 111 168 / 50%);
+  margin: -1px;
+  padding: 1px;
+  border-radius: 0;
+}
+
+/* Text selection inside the PDF. */
+.ra-pdf-container .textLayer :not(br)::selection {
+  background: rgb(47 111 168 / 30%);
+}
+
+/* React overlay on each rendered page: highlights and anchored popups. Painted after (above) the
+   text layer but transparent to the pointer, so text selection still works through highlights. No
+   z-index: a stacking context here would stop highlights from multiplying with the page below. */
+.ra-page-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ra-hl-rect {
+  position: absolute;
+  background: var(--highlight-bg, #fbefc4);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.ra-hl-rect[data-active="true"] {
+  background: #f3d98a;
+  outline: 1px solid var(--highlight-bar, #c9921a);
+}

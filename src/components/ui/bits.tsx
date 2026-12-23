@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icons/Icon";
 import { statusMeta, type PaperStatus } from "@/lib/domain";
@@ -34,18 +35,35 @@ export function StatusLabel({ status, className }: { status: PaperStatus; classN
   );
 }
 
-/** "p. 4" reference into the PDF. Links into the PDF viewer once it exists (M3). */
-export function PageChip({ page, className }: { page: number; className?: string }) {
-  return (
-    <span
-      className={clsx(
-        "inline-flex shrink-0 items-center gap-[3px] border border-line-strong bg-subtle py-px pr-[5px] pl-1 align-baseline font-mono text-mono-sm text-link",
-        className,
-      )}
-      title={`Page ${page} of the PDF`}
-    >
+/**
+ * "p. 4" reference into the PDF. With `href` it links there (the PDF viewer); without, it is a
+ * plain label (views that must not reach the PDF, such as shared links).
+ */
+export function PageChip({ page, href, className }: { page: number; href?: string; className?: string }) {
+  const chipClass = clsx(
+    "inline-flex shrink-0 items-center gap-[3px] border border-line-strong bg-subtle py-px pr-[5px] pl-1 align-baseline font-mono text-mono-sm text-link",
+    className,
+  );
+  const content = (
+    <>
       <Icon name="file" size={11} />
       p. {page}
+    </>
+  );
+  if (href) {
+    return (
+      <Link
+        href={href}
+        className={clsx(chipClass, "not-italic no-underline hover:underline")}
+        title={`Open page ${page} in the PDF viewer`}
+      >
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <span className={chipClass} title={`Page ${page} of the PDF`}>
+      {content}
     </span>
   );
 }

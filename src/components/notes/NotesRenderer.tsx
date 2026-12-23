@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { CheckboxMark, PageChip } from "@/components/ui/bits";
 import { CoverImage } from "@/components/ui/CoverImage";
@@ -36,6 +37,11 @@ export type RenderContext = {
   autoSection?: (section: AutoSection) => ReactNode;
   /** Figure names (label, caption excerpt or "Figure N") by figure id; NotesRenderer fills this in. */
   figureNames?: Map<string, string>;
+  /**
+   * Where a page chip links (the owner's PDF viewer). Omitted, chips are plain labels: views that
+   * must never reach the PDF (shared links, previews) leave it out.
+   */
+  pageHref?: (page: number) => string;
 };
 
 type FootnoteIndex = Map<string, number>;
@@ -83,7 +89,15 @@ function applyMark(mark: Mark, child: ReactNode, key: number): ReactNode {
   }
 }
 
-function Inline({ content, footnotes }: { content: InlineNode[] | undefined; footnotes: FootnoteIndex }) {
+function Inline({
+  content,
+  footnotes,
+  pageHref,
+}: {
+  content: InlineNode[] | undefined;
+  footnotes: FootnoteIndex;
+  pageHref?: (page: number) => string;
+}) {
   if (!content?.length) return null;
   return (
     <>
@@ -99,7 +113,7 @@ function Inline({ content, footnotes }: { content: InlineNode[] | undefined; foo
           case "hardBreak":
             return <br key={i} />;
           case "pageChip":
-            return <PageChip key={i} page={node.attrs.page} className="mx-0.5" />;
+            return <PageChip key={i} page={node.attrs.page} href={pageHref?.(node.attrs.page)} className="mx-0.5" />;
           case "footnote": {
             const n = footnotes.get(node.attrs.id);
             return (
@@ -146,7 +160,7 @@ function FigureBlock({ node, ctx }: { node: FigureNode; ctx: RenderContext }) {
           {label && caption && " — "}
           {caption}
         </span>
-        {node.attrs.page && <PageChip page={node.attrs.page} />}
+        {node.attrs.page && <PageChip page={node.attrs.page} href={ctx.pageHref?.(node.attrs.page)} />}
       </figcaption>
     </figure>
   );
@@ -160,7 +174,8 @@ function FindingItem({ node, ctx, footnotes }: { node: FindingNode; ctx: RenderC
     .filter(Boolean) as string[];
   return (
     <>
-      <strong className="font-semibold">{lead}</strong> <Inline content={node.content} footnotes={footnotes} />
+      <strong className="font-semibold">{lead}</strong>{" "}
+      <Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />
       {figureLabels.length > 0 && (
         <>
           {" ("}
@@ -183,17 +198,17 @@ function Block({ node, ctx, footnotes }: { node: BlockNode; ctx: RenderContext; 
     case "heading":
       return node.attrs.level === 2 ? (
         <h2 id={node.attrs.id}>
-          <Inline content={node.content} footnotes={footnotes} />
+          <Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />
         </h2>
       ) : (
         <h3 id={node.attrs.id}>
-          <Inline content={node.content} footnotes={footnotes} />
+          <Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />
         </h3>
       );
     case "paragraph":
       return node.content?.length ? (
         <p>
-          <Inline content={node.content} footnotes={footnotes} />
+          <Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />
         </p>
       ) : null;
     case "bulletList":
@@ -250,10 +265,10 @@ function Block({ node, ctx, footnotes }: { node: BlockNode; ctx: RenderContext; 
           <span className="w-[3px] shrink-0 bg-neutral-strong" aria-hidden />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5 py-0.5 pl-3.5">
             <p className="text-fg-2 italic">
-              “<Inline content={node.content} footnotes={footnotes} />”
+              “<Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />”
             </p>
             <footer className="flex items-center gap-1.5 not-italic">
-              {node.attrs.page && <PageChip page={node.attrs.page} />}
+              {node.attrs.page && <PageChip page={node.attrs.page} href={ctx.pageHref?.(node.attrs.page)} />}
               <span className="font-sans text-caption text-fg-3">
                 {[node.attrs.section, ctx.citation].filter(Boolean).join(" · ")}
               </span>
@@ -350,7 +365,7 @@ function AutoSectionHead({
   return (
     <>
       <h2 id={node.attrs.id}>
-        <Inline content={node.content} footnotes={footnotes} />
+        <Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />
       </h2>
       {generated ?? <p className="font-sans text-caption text-fg-3">Filled in from the entry header.</p>}
     </>
@@ -455,7 +470,13 @@ export function NotesRenderer({
                 {f.page ? (
                   <>
                     {" ("}
-                    <span className="text-link underline underline-offset-2">p. {f.page}</span>
+                    {ctx.pageHref ? (
+                      <Link href={ctx.pageHref(f.page)} className="text-link underline underline-offset-2">
+                        p. {f.page}
+                      </Link>
+                    ) : (
+                      <span className="text-link underline underline-offset-2">p. {f.page}</span>
+                    )}
                     {")."}
                   </>
                 ) : null}{" "}

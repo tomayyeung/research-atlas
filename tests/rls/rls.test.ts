@@ -1090,3 +1090,169 @@ describe("notes editor: other users and anonymous visitors", () => {
     expect(data ?? []).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// M3: PDFs (page text, attach/detach, text search, highlight anchoring)
+// ---------------------------------------------------------------------------
+
+describe("PDFs", () => {
+  let pdfPaper: string;
+  const pages = [
+    {
+      page: 1,
+      text: "Introduction PINK1 accumulates on damaged mitochondria.",
+      headings: [{ label: "Introduction", x: 0.1, y: 0.1 }],
+    },
+    { page: 2, text: "Results Loss of the top hits stabilizes PINK1.", headings: [] },
+  ];
+  const attachArgs = (paper: string, owner: string, extra: Partial<Record<string, unknown>> = {}) => ({
+    p_paper_id: paper,
+    p_path: `${owner}/${paper}/${crypto.randomUUID()}.pdf`,
+    p_filename: "paper.pdf",
+    p_size_bytes: 1234,
+    p_page_count: 2,
+    p_source: "upload",
+    p_text_status: "ready",
+    p_pages: pages,
+    ...extra,
+  });
+
+  beforeAll(async () => {
+    pdfPaper = await newPaper(A, "pdf: A's paper");
+    const { error } = await A.client.rpc("attach_pdf", attachArgs(pdfPaper, A.id));
+    if (error) throw error;
+  });
+
+  it("attach_pdf stores the file info and page text, replacing earlier pages", async () => {
+    const paper = await A.client
+      .from("papers")
+      .select("pdf_page_count, pdf_text_status, pdf_path")
+      .eq("id", pdfPaper)
+      .single();
+    expect(paper.data).toMatchObject({ pdf_page_count: 2, pdf_text_status: "ready" });
+    const { data: old } = await A.client.rpc(
+      "attach_pdf",
+      attachArgs(pdfPaper, A.id, { p_pages: [pages[0]], p_page_count: 1 }),
+    );
+    expect(old).toBe(paper.data!.pdf_path);
+    expect((await A.client.from("paper_pages").select("page").eq("paper_id", pdfPaper)).data).toEqual([{ page: 1 }]);
+    await A.client.rpc("attach_pdf", attachArgs(pdfPaper, A.id));
+  });
+
+  it("attach_pdf rejects paths outside the owner's paper folder", async () => {
+    const other = await A.client.rpc("attach_pdf", attachArgs(pdfPaper, A.id, { p_path: `${B.id}/${pdfPaper}/x.pdf` }));
+    expect(other.error).not.toBeNull();
+    const wrongPaper = await A.client.rpc(
+      "attach_pdf",
+      attachArgs(pdfPaper, A.id, { p_path: `${A.id}/${crypto.randomUUID()}/x.pdf` }),
+    );
+    expect(wrongPaper.error).not.toBeNull();
+  });
+
+  it("B can't read A's page text, search it, attach to or detach A's PDF", async () => {
+    expect((await B.client.from("paper_pages").select("*").eq("paper_id", pdfPaper)).data).toEqual([]);
+    expect((await B.client.rpc("search_paper_text", { p_paper_id: pdfPaper, p_query: "PINK1" })).data ?? []).toEqual(
+      [],
+    );
+    const attach = await B.client.rpc("attach_pdf", attachArgs(pdfPaper, B.id));
+    expect(attach.error).not.toBeNull();
+    const detach = await B.client.rpc("detach_pdf", { p_paper_id: pdfPaper });
+    expect(detach.error).not.toBeNull();
+    const insert = await B.client.from("paper_pages").insert({ paper_id: pdfPaper, page: 9, text: "spoof" });
+    expect(insert.error).not.toBeNull();
+    expect((await admin.from("papers").select("pdf_page_count").eq("id", pdfPaper).single()).data).toEqual({
+      pdf_page_count: 2,
+    });
+  });
+
+  it("anon can't read page text or run the PDF functions", async () => {
+    expect((await anon.from("paper_pages").select("*")).data ?? []).toEqual([]);
+    expect((await anon.rpc("search_paper_text", { p_paper_id: pdfPaper, p_query: "PINK1" })).error).not.toBeNull();
+    expect((await anon.rpc("detach_pdf", { p_paper_id: pdfPaper })).error).not.toBeNull();
+  });
+
+  it("search_paper_text matches literally and case-insensitively, ignoring wildcards", async () => {
+    const hits = await A.client.rpc("search_paper_text", { p_paper_id: pdfPaper, p_query: "pink1" });
+    expect(hits.data?.map((h) => h.page)).toEqual([1, 2]);
+    const wildcard = await A.client.rpc("search_paper_text", { p_paper_id: pdfPaper, p_query: "PIN%" });
+    expect(wildcard.data).toEqual([]);
+    const tooShort = await A.client.rpc("search_paper_text", { p_paper_id: pdfPaper, p_query: "P" });
+    expect(tooShort.data).toEqual([]);
+  });
+
+  it("anchoring a highlight's rects doesn't bump last modified; editing its note does", async () => {
+    const h = await A.client
+      .from("highlights")
+      .insert({ paper_id: pdfPaper, page: 1, quote: "PINK1 accumulates", rects: [] })
+      .select("id")
+      .single();
+    const before = (await A.client.from("papers").select("modified_at").eq("id", pdfPaper).single()).data!.modified_at;
+    await new Promise((r) => setTimeout(r, 20));
+    await A.client
+      .from("highlights")
+      .update({ rects: [{ x: 0.1, y: 0.1, width: 0.2, height: 0.02 }] })
+      .eq("id", h.data!.id);
+    expect((await A.client.from("papers").select("modified_at").eq("id", pdfPaper).single()).data!.modified_at).toBe(
+      before,
+    );
+    await A.client.from("highlights").update({ note: "why it matters" }).eq("id", h.data!.id);
+    expect(
+      (await A.client.from("papers").select("modified_at").eq("id", pdfPaper).single()).data!.modified_at,
+    ).not.toBe(before);
+  });
+
+  it("replacing the PDF clears highlight rects, so the viewer finds them again by quote text", async () => {
+    const h = await A.client
+      .from("highlights")
+      .insert({
+        paper_id: pdfPaper,
+        page: 2,
+        quote: "Loss of the top hits",
+        rects: [{ x: 0.1, y: 0.2, width: 0.3, height: 0.02 }],
+      })
+      .select("id")
+      .single();
+    const before = (await A.client.from("papers").select("modified_at").eq("id", pdfPaper).single()).data!.modified_at;
+    const { error } = await A.client.rpc("attach_pdf", attachArgs(pdfPaper, A.id));
+    expect(error).toBeNull();
+    expect((await A.client.from("highlights").select("rects").eq("id", h.data!.id).single()).data).toEqual({
+      rects: [],
+    });
+    // Attaching a new file is itself a change to the paper.
+    expect(
+      (await A.client.from("papers").select("modified_at").eq("id", pdfPaper).single()).data!.modified_at,
+    ).not.toBe(before);
+    await A.client.from("highlights").delete().eq("id", h.data!.id);
+  });
+
+  it("detach_pdf clears the file info and page text but keeps highlights", async () => {
+    const { data: old, error } = await A.client.rpc("detach_pdf", { p_paper_id: pdfPaper });
+    expect(error).toBeNull();
+    expect(old).toMatch(new RegExp(`^${A.id}/${pdfPaper}/`));
+    expect((await A.client.from("papers").select("pdf_path, pdf_page_count").eq("id", pdfPaper).single()).data).toEqual(
+      {
+        pdf_path: null,
+        pdf_page_count: null,
+      },
+    );
+    expect((await A.client.from("paper_pages").select("page").eq("paper_id", pdfPaper)).data).toEqual([]);
+    expect((await A.client.from("highlights").select("id").eq("paper_id", pdfPaper)).data).toHaveLength(1);
+  });
+
+  it("B can't download or upload PDFs in A's folder", async () => {
+    const path = `${A.id}/${pdfPaper}/${crypto.randomUUID()}.pdf`;
+    const up = await A.client.storage
+      .from("pdfs")
+      .upload(path, Buffer.from("%PDF-1.4\n"), { contentType: "application/pdf" });
+    expect(up.error).toBeNull();
+    expect((await B.client.storage.from("pdfs").download(path)).data).toBeNull();
+    expect((await B.client.storage.from("pdfs").createSignedUrl(path, 60)).data).toBeNull();
+    const intrude = await B.client.storage
+      .from("pdfs")
+      .upload(`${A.id}/${pdfPaper}/intruder.pdf`, Buffer.from("%PDF-1.4\n"), { contentType: "application/pdf" });
+    expect(intrude.error).not.toBeNull();
+    const signedUpload = await B.client.storage.from("pdfs").createSignedUploadUrl(`${A.id}/${pdfPaper}/via-sign.pdf`);
+    expect(signedUpload.data).toBeNull();
+    await A.client.storage.from("pdfs").remove([path]);
+  });
+});

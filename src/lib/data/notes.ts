@@ -5,7 +5,15 @@ import { asAuthors, shortCitation, yearOf } from "@/lib/format";
 import { templateDoc } from "@/lib/notes/builders";
 import { asNotesDoc, type NotesDoc } from "@/lib/notes/schema";
 import { createClient, type ServerSupabase } from "@/lib/supabase/server";
-import { getTemplate, type HighlightInfo } from "./papers";
+import {
+  getTemplate,
+  HIGHLIGHT_COLUMNS,
+  PDF_COLUMNS,
+  sortHighlights,
+  toPdfInfo,
+  type HighlightInfo,
+  type PdfInfo,
+} from "./papers";
 import { signFigurePaths } from "./storage";
 
 /**
@@ -51,6 +59,8 @@ export type EditorPageData = {
     journal: string | null;
     /** Page range as stored, e.g. "2541–2558". */
     pages: string | null;
+    /** The attached PDF, or null. */
+    pdf: PdfInfo | null;
   };
   notes: {
     doc: NotesDoc;
@@ -125,10 +135,10 @@ export async function getEditorFigures(paperId: string): Promise<EditorFigureDat
 }
 
 const EDITOR_SELECT = `
-  id, title, authors, published_on, journal, pages,
+  id, title, authors, published_on, journal, pages, ${PDF_COLUMNS},
   notes ( doc, revision, last_edited_at ),
   figures!figures_paper_id_owner_id_fkey ( ${FIGURE_COLUMNS} ),
-  highlights ( id, page, quote, note, section_label, created_at )
+  highlights ( ${HIGHLIGHT_COLUMNS} )
 ` as const;
 
 /**
@@ -158,6 +168,7 @@ export async function getEditorData(paperId: string): Promise<EditorPageData | n
       citation: shortCitation(asAuthors(row.authors), yearOf(row.published_on)),
       journal: row.journal,
       pages: row.pages,
+      pdf: toPdfInfo(row),
     },
     notes: {
       doc,
@@ -166,9 +177,7 @@ export async function getEditorData(paperId: string): Promise<EditorPageData | n
       lastEditedAt: notes?.last_edited_at ?? null,
     },
     figures: await toEditorFigures(supabase, [...row.figures].sort(byCreation)),
-    highlights: [...row.highlights]
-      .sort((a, b) => a.page - b.page || a.created_at.localeCompare(b.created_at))
-      .map((h) => ({ id: h.id, page: h.page, quote: h.quote, note: h.note, sectionLabel: h.section_label })),
+    highlights: sortHighlights(row.highlights),
   };
 }
 

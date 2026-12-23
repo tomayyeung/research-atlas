@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-pdfjs-assets.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/copy-pdfjs-assets.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -17,7 +19,8 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript > src/lib/db/database.types.ts && prettier --write src/lib/db/database.types.ts",
     "seed": "tsx scripts/seed.ts",
-    "icons": "node scripts/build-icons.mjs"
+    "icons": "node scripts/build-icons.mjs",
+    "postinstall": "node scripts/copy-pdfjs-assets.mjs"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
@@ -51,6 +54,7 @@
     "micromark-util-classify-character": "^2.0.1",
     "micromark-util-resolve-all": "^2.0.1",
     "next": "16.5.1",
+    "pdfjs-dist": "6.5.438",
     "radix-ui": "^1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

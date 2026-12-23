@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/Button";
 import type { AutosaveState } from "./autosaver";
 import { SaveIndicator } from "./SaveIndicator";
 
-export type LeaveAction = "back" | "cancel" | "done";
+/** "pdf": leaving for the PDF viewer (from the From the paper panel or a page chip). */
+export type LeaveAction = "back" | "cancel" | "done" | "pdf";
 
 /** Dark editor bar (design 52:1185): Back to entry, paper title, save state, Preview / Cancel / Done. */
 export function EditorBar({

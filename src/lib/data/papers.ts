@@ -3,6 +3,7 @@ import "server-only";
 import { sortTags, type PaperStatus, type Tag } from "@/lib/domain";
 import { asAuthors, yearOf, type Author, type DatePrecision } from "@/lib/format";
 import { asNotesDoc, type NotesDoc, type SectionSummary } from "@/lib/notes/schema";
+import { parseRects, type HighlightRect } from "@/lib/pdf/rects";
 import { createClient } from "@/lib/supabase/server";
 import { signFigurePaths } from "./storage";
 import { TAG_SELECT, toTag } from "./tags";
@@ -147,7 +148,75 @@ export type HighlightInfo = {
   quote: string;
   note: string;
   sectionLabel: string | null;
+  /** Position on the page (normalized); empty until the viewer anchors it by its quote text. */
+  rects: HighlightRect[];
+  createdAt: string;
 };
+
+export const HIGHLIGHT_COLUMNS = "id, page, quote, note, section_label, rects, created_at" as const;
+
+type HighlightRow = {
+  id: string;
+  page: number;
+  quote: string;
+  note: string;
+  section_label: string | null;
+  rects: unknown;
+  created_at: string;
+};
+
+export function toHighlightInfo(h: HighlightRow): HighlightInfo {
+  return {
+    id: h.id,
+    page: h.page,
+    quote: h.quote,
+    note: h.note,
+    sectionLabel: h.section_label,
+    rects: parseRects(h.rects),
+    createdAt: h.created_at,
+  };
+}
+
+/** By page, then oldest first. */
+export function sortHighlights(rows: HighlightRow[]): HighlightInfo[] {
+  return [...rows].sort((a, b) => a.page - b.page || a.created_at.localeCompare(b.created_at)).map(toHighlightInfo);
+}
+
+/** The paper's attached PDF (the file itself is only reachable through short-lived signed URLs). */
+export type PdfInfo = {
+  filename: string | null;
+  pageCount: number | null;
+  sizeBytes: number | null;
+  /** ready: searchable text; empty: no selectable text (a scan); failed: extraction failed. */
+  textStatus: "ready" | "empty" | "failed" | null;
+  source: "upload" | "open_access" | null;
+  addedAt: string | null;
+};
+
+type PdfRow = {
+  pdf_path: string | null;
+  pdf_filename: string | null;
+  pdf_page_count: number | null;
+  pdf_size_bytes: number | null;
+  pdf_text_status: string | null;
+  pdf_source: string | null;
+  pdf_added_at: string | null;
+};
+
+export const PDF_COLUMNS =
+  "pdf_path, pdf_filename, pdf_page_count, pdf_size_bytes, pdf_text_status, pdf_source, pdf_added_at" as const;
+
+export function toPdfInfo(row: PdfRow): PdfInfo | null {
+  if (!row.pdf_path) return null;
+  return {
+    filename: row.pdf_filename,
+    pageCount: row.pdf_page_count,
+    sizeBytes: row.pdf_size_bytes,
+    textStatus: (["ready", "empty", "failed"] as const).find((s) => s === row.pdf_text_status) ?? null,
+    source: (["upload", "open_access"] as const).find((s) => s === row.pdf_source) ?? null,
+    addedAt: row.pdf_added_at,
+  };
+}
 
 export type PaperDetail = {
   id: string;
@@ -168,6 +237,7 @@ export type PaperDetail = {
   recommended: boolean;
   myResearch: boolean;
   hasPdf: boolean;
+  pdf: PdfInfo | null;
   modifiedAt: string;
   createdAt: string;
   cover: CoverInfo | null;
@@ -185,11 +255,11 @@ export type PaperDetail = {
 
 const DETAIL_SELECT = `
   id, title, authors, journal, volume, issue, pages, published_on, published_precision, doi, pmid,
-  arxiv_id, source_url, status, starred, recommended, my_research, pdf_path, modified_at, created_at,
-  cover_figure_id,
+  arxiv_id, source_url, status, starred, recommended, my_research, modified_at, created_at,
+  cover_figure_id, ${PDF_COLUMNS},
   figures!figures_paper_id_owner_id_fkey ( id, image_path, label, caption, figure_type, source_page ),
   notes ( doc, word_count, sections_filled, last_edited_at ),
-  highlights ( id, page, quote, note, section_label, created_at ),
+  highlights ( ${HIGHLIGHT_COLUMNS} ),
   paper_tags ( ${TAG_SELECT} )
 ` as const;
 
@@ -248,6 +318,7 @@ export async function getPaperDetail(id: string): Promise<PaperDetail | null> {
     recommended: row.recommended,
     myResearch: row.my_research,
     hasPdf: Boolean(row.pdf_path),
+    pdf: toPdfInfo(row),
     modifiedAt: row.modified_at,
     createdAt: row.created_at,
     cover: coverFigure
@@ -269,9 +340,7 @@ export async function getPaperDetail(id: string): Promise<PaperDetail | null> {
         }
       : null,
     figures,
-    highlights: [...row.highlights]
-      .sort((a, b) => a.page - b.page || a.created_at.localeCompare(b.created_at))
-      .map((h) => ({ id: h.id, page: h.page, quote: h.quote, note: h.note, sectionLabel: h.section_label })),
+    highlights: sortHighlights(row.highlights),
     position: {
       index: index + 1,
       total: ids.length,
