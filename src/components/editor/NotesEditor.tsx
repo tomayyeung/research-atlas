@@ -318,6 +318,11 @@ function EditorScreen({ data, focusBlock }: { data: EditorPageData; focusBlock: 
     if (editor) connectChrome(editor, { openLink });
   }, [editor, openLink]);
 
+  // A block shortcut that can't be used here (e.g. Quote from paper with nothing to quote) says why.
+  useEffect(() => {
+    if (editor) connectChrome(editor, { notify: (title, description) => toast.error(title, description) });
+  }, [editor, toast]);
+
   // Mod-S saves now, wherever the focus is.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

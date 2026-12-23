@@ -1,6 +1,7 @@
 import "server-only";
 
 import { sortTags, type PaperStatus, type Tag } from "@/lib/domain";
+import { figureHeading } from "@/lib/figures/model";
 import { asAuthors, yearOf, type Author, type DatePrecision } from "@/lib/format";
 import { asNotesDoc, type NotesDoc, type SectionSummary } from "@/lib/notes/schema";
 import { parseRects, type HighlightRect } from "@/lib/pdf/rects";
@@ -22,11 +23,19 @@ export type CoverInfo = {
   figureType: string | null;
 };
 
+/** A figure linked to a finding, as the Library's detail panel lists it. */
+export type FindingFigure = {
+  id: string;
+  /** Its label ("Fig 2B"), else its heading (title or the start of its caption). */
+  name: string;
+  title: string;
+};
+
 export type FindingSummary = {
   id: string;
   label: string;
   summary: string;
-  figureLabels: string[];
+  figures: FindingFigure[];
 };
 
 export type LibraryPaper = {
@@ -36,6 +45,18 @@ export type LibraryPaper = {
   journal: string | null;
   year: number | null;
   doi: string | null;
+  /** The rest of the details, for Edit details in the panel. */
+  volume: string | null;
+  issue: string | null;
+  pages: string | null;
+  publishedOn: string | null;
+  publishedPrecision: DatePrecision;
+  pmid: string | null;
+  arxivId: string | null;
+  sourceUrl: string | null;
+  /** For the delete confirmation. */
+  hasPdf: boolean;
+  highlightCount: number;
   status: PaperStatus;
   starred: boolean;
   recommended: boolean;
@@ -60,13 +81,49 @@ function asSections(value: unknown): SectionSummary[] {
 
 const LIBRARY_SELECT = `
   id, title, authors, journal, published_on, doi, status, starred, recommended, my_research,
-  modified_at, created_at,
+  modified_at, created_at, volume, issue, pages, published_precision, pmid, arxiv_id, source_url, pdf_path,
+  highlights ( count ),
   cover:figures!papers_cover_figure_fkey ( id, image_path, label, title, caption, figure_type:figure_types ( name ) ),
   figures!figures_paper_id_owner_id_fkey ( count ),
-  findings ( id, label, summary, position, figures!figures_finding_id_owner_id_fkey ( label ) ),
+  findings ( id, label, summary, position, figures!figures_finding_id_owner_id_fkey ( id, label, title, caption, created_at ) ),
   notes ( sections_filled ),
   paper_tags ( ${TAG_SELECT} )
 ` as const;
+
+type FindingRow = {
+  id: string;
+  label: string;
+  summary: string;
+  position: number;
+  figures: { id: string; label: string | null; title: string; caption: string; created_at: string }[];
+};
+
+/**
+ * A paper's findings in document order (F1…Fn), each with its linked figures: labelled ones first
+ * in label order ("Fig 2" before "Fig 10"), then the rest oldest first.
+ */
+export function findingSummaries(rows: FindingRow[]): FindingSummary[] {
+  return [...rows]
+    .sort((a, b) => a.position - b.position)
+    .map((f) => ({
+      id: f.id,
+      label: f.label,
+      summary: f.summary,
+      figures: [...f.figures]
+        .sort((a, b) => {
+          const la = a.label?.trim() ?? "";
+          const lb = b.label?.trim() ?? "";
+          if (la && lb) return la.localeCompare(lb, undefined, { numeric: true, sensitivity: "base" });
+          if (la || lb) return la ? -1 : 1;
+          return a.created_at.localeCompare(b.created_at);
+        })
+        .map((fig) => ({
+          id: fig.id,
+          name: fig.label?.trim() || figureHeading(fig),
+          title: fig.title.trim(),
+        })),
+    }));
+}
 
 /** All of the user's papers, newest modification first, with what the Library needs. */
 export async function listLibraryPapers(): Promise<LibraryPaper[]> {
@@ -94,6 +151,16 @@ export async function listLibraryPapers(): Promise<LibraryPaper[]> {
       journal: r.journal,
       year: yearOf(r.published_on),
       doi: r.doi,
+      volume: r.volume,
+      issue: r.issue,
+      pages: r.pages,
+      publishedOn: r.published_on,
+      publishedPrecision: r.published_precision,
+      pmid: r.pmid,
+      arxivId: r.arxiv_id,
+      sourceUrl: r.source_url,
+      hasPdf: Boolean(r.pdf_path),
+      highlightCount: r.highlights[0]?.count ?? 0,
       status: r.status,
       starred: r.starred,
       recommended: r.recommended,
@@ -111,14 +178,7 @@ export async function listLibraryPapers(): Promise<LibraryPaper[]> {
           }
         : null,
       figureCount: r.figures[0]?.count ?? 0,
-      findings: [...r.findings]
-        .sort((a, b) => a.position - b.position)
-        .map((f) => ({
-          id: f.id,
-          label: f.label,
-          summary: f.summary,
-          figureLabels: f.figures.map((fig) => fig.label ?? "").filter(Boolean),
-        })),
+      findings: findingSummaries(r.findings),
       sections: notes ? asSections(notes.sections_filled) : null,
       tags: sortTags(r.paper_tags.map((pt) => toTag(pt.tags)).filter((t): t is Tag => Boolean(t))),
     };

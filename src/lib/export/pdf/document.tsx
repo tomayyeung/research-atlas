@@ -1,4 +1,5 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
+import { figureOwners } from "@/lib/figures/link";
 import type { ReactNode } from "react";
 import { statusMeta } from "@/lib/domain";
 import { authorFullName, formatCitation, shortCitation, yearOf } from "@/lib/format";
@@ -187,6 +188,7 @@ export function NotesPdf({ input }: { input: ExportInput }) {
   const citation = shortCitation(paper.authors, yearOf(paper.publishedOn));
   const ctx: PdfContext = {
     figures: input.figures,
+    figureOwners: figureOwners(doc.content),
     footnotes: new Map(footnotes.map((f, i) => [f.id, i + 1])),
     anchors: headingIds(doc),
     citation,

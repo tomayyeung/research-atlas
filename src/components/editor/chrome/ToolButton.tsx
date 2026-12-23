@@ -36,25 +36,38 @@ export function Glyph({ children, style }: { children: ReactNode; style: "bold" 
   );
 }
 
-type Compact = "wide" | "narrow";
+type Compact = "wider" | "wide" | "pinned";
 
-/** Class for a tool's text label that turns icon-only below the `compact` width (still read out). */
+/**
+ * Class for a tool's text label that turns icon-only on narrower windows (still read out), so the
+ * whole toolbar fits from 1024px up: "wider" below 1600px, "wide" below 1400px. "pinned" (the view
+ * toggle, outside the scrolling tools) below 1140px and from 1400 to 1600px, where the tools'
+ * labels need its room.
+ */
 export function compactTextClass(compact?: Compact) {
-  return clsx(compact === "wide" && "max-[1400px]:sr-only", compact === "narrow" && "max-[1100px]:sr-only");
+  return clsx(
+    compact === "wider" && "max-[1600px]:sr-only",
+    compact === "wide" && "max-[1400px]:sr-only",
+    compact === "pinned" && "max-[1140px]:sr-only min-[1400px]:max-[1600px]:sr-only",
+  );
+}
+
+/** Tooltip of a tool: "Bold (⌘B)", or "Divider (type ---)" for a block made by typing Markdown. */
+export function toolTitle(label: string, shortcut: string | undefined, apple: boolean, typed?: string): string {
+  return typed && !shortcut ? `${label} (type ${typed})` : withShortcut(label, shortcut, apple);
 }
 
 type ToolButtonProps = {
   /** Accessible name (also the tooltip, with the shortcut). */
   label: string;
   shortcut?: string;
+  /** Markdown that makes this block when typed ("---"), for the tooltip when there's no `shortcut`. */
+  typed?: string;
   icon?: IconName;
   glyph?: ReactNode;
   /** Visible text next to the icon ("Link", "Table" …). */
   text?: string;
-  /**
-   * Hide the visible text (icon only; the name and tooltip stay) on narrower windows, so the
-   * whole toolbar fits: "wide" below 1400px, "narrow" below 1100px.
-   */
+  /** Hide the visible text on narrower windows (icon only; the name and tooltip stay), see `compactTextClass`. */
   compact?: Compact;
   /** Toggle state; omit for plain actions. */
   active?: boolean;
@@ -69,6 +82,7 @@ type ToolButtonProps = {
 export function ToolButton({
   label,
   shortcut,
+  typed,
   icon,
   glyph,
   text,
@@ -86,7 +100,7 @@ export function ToolButton({
       aria-label={text === label ? undefined : label}
       aria-pressed={active === undefined ? undefined : active}
       aria-disabled={unavailable ? true : undefined}
-      title={unavailable ?? withShortcut(label, shortcut, apple)}
+      title={unavailable ?? toolTitle(label, shortcut, apple, typed)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={unavailable ? undefined : onClick}
       className={toolClass(active, className)}

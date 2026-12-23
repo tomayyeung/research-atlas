@@ -2,16 +2,19 @@
 
 import clsx from "clsx";
 import Link from "next/link";
+import { Fragment } from "react";
 import { Icon } from "@/components/icons/Icon";
 import { CoverReplaceButton } from "@/components/paper/CoverReplaceButton";
+import { PaperActionsMenu } from "@/components/paper/PaperActionsMenu";
 import { ButtonLink, IconButton } from "@/components/ui/Button";
 import { KeyValue, Overline, StatusLabel } from "@/components/ui/bits";
 import { CoverImage } from "@/components/ui/CoverImage";
 import { FlagToggle } from "@/components/ui/FlagToggle";
 import { LocalDate } from "@/components/ui/LocalDate";
 import { Tag } from "@/components/ui/Tag";
-import type { LibraryPaper } from "@/lib/data/papers";
+import type { FindingFigure, LibraryPaper } from "@/lib/data/papers";
 import { detailTagRows, type Flag, type TagType } from "@/lib/domain";
+import { figuresHref } from "@/lib/figures/view";
 import { doiUrl, formatAuthorsShort } from "@/lib/format";
 
 export function coverCaption(cover: LibraryPaper["cover"]): string | null {
@@ -52,6 +55,12 @@ function Completeness({ sections }: { sections: LibraryPaper["sections"] }) {
   );
 }
 
+/** Tooltip for a finding's figure link: "Fig 2B — PINK1 builds up… · Open on the Figures page". */
+function findingFigureTitle(figure: FindingFigure): string {
+  const name = figure.title && figure.title !== figure.name ? `${figure.name} — ${figure.title}` : figure.name;
+  return `${name} · Open on the Figures page`;
+}
+
 const iconLink =
   "inline-flex size-[26px] items-center justify-center border border-line-strong bg-surface text-fg-2 hover:bg-subtle hover:text-fg";
 
@@ -61,12 +70,15 @@ export function DetailPanel({
   tagTypes,
   onClose,
   onToggleFlag,
+  onDeleted,
 }: {
   paper: LibraryPaper | null;
   /** The user's tag types (decides whether the Organism and Methods rows appear). */
   tagTypes: TagType[];
   onClose: () => void;
   onToggleFlag: (flag: Flag) => void;
+  /** The selected paper was deleted (from the "…" menu). */
+  onDeleted: (paperId: string) => void;
 }) {
   const header = (
     <div className="flex items-center gap-1.5 border-b border-line py-2.5 pr-3 pl-4">
@@ -79,6 +91,20 @@ export function DetailPanel({
           <Link href={`/papers/${paper.id}/edit`} aria-label="Edit notes" title="Edit notes" className={iconLink}>
             <Icon name="edit" size={14} />
           </Link>
+          <PaperActionsMenu
+            size={26}
+            paper={paper}
+            deletable={{
+              id: paper.id,
+              title: paper.title,
+              hasNotes: paper.sections !== null,
+              highlights: paper.highlightCount,
+              figures: paper.figureCount,
+              hasCover: paper.cover !== null,
+              hasPdf: paper.hasPdf,
+            }}
+            onDeleted={() => onDeleted(paper.id)}
+          />
           <IconButton icon="x" label="Close panel" size={26} onClick={onClose} />
         </>
       )}
@@ -197,9 +223,20 @@ export function DetailPanel({
                 <li key={f.id} className="flex items-start gap-2 border-b border-line py-[5px]">
                   <span className="pt-px font-mono text-mono-sm text-fg-3">{f.label}</span>
                   <span className="min-w-0 flex-1 text-body-sm">{f.summary}</span>
-                  {f.figureLabels.length > 0 && (
-                    <span className="pt-px font-mono text-mono-sm whitespace-nowrap text-link">
-                      {f.figureLabels.join(", ")}
+                  {f.figures.length > 0 && (
+                    <span className="max-w-[45%] shrink-0 pt-px text-right font-mono text-mono-sm text-fg-3">
+                      {f.figures.map((fig, i) => (
+                        <Fragment key={fig.id}>
+                          {i > 0 && ", "}
+                          <Link
+                            href={figuresHref({ figure: fig.id })}
+                            title={findingFigureTitle(fig)}
+                            className="inline-block max-w-full truncate align-top text-link hover:underline"
+                          >
+                            {fig.name}
+                          </Link>
+                        </Fragment>
+                      ))}
                     </span>
                   )}
                 </li>

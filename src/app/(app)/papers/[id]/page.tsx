@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Icon } from "@/components/icons/Icon";
-import { NotesRenderer, type RenderFigure } from "@/components/notes/NotesRenderer";
+import { NotesRenderer, writtenAutoSections, type RenderFigure } from "@/components/notes/NotesRenderer";
+import { figuresHref } from "@/lib/figures/view";
 import { BackToLibrary } from "@/components/paper/BackToLibrary";
 import { CreateNotesMenu } from "@/components/paper/CreateNotesMenu";
 import { EntryBody } from "@/components/paper/EntryBody";
@@ -70,7 +71,10 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
   if (!paper) notFound();
 
   const derived = paper.notes ? deriveNotes(paper.notes.doc) : null;
-  const visibleSections = derived?.sections.filter((s) => !s.auto) ?? [];
+  // Auto sections (Paper details, Tags) appear in the notes, and so in the outline, only when
+  // something is written under them.
+  const writtenAuto = paper.notes ? writtenAutoSections(paper.notes.doc.content) : new Set<string>();
+  const visibleSections = derived?.sections.filter((s) => !s.auto || writtenAuto.has(s.id)) ?? [];
   const outline: OutlineEntry[] = visibleSections.map((s) => ({ id: s.id, title: s.title, filled: s.filled }));
   if (derived?.footnotes.length) outline.push({ id: "footnotes", title: "Footnotes", filled: true });
 
@@ -128,6 +132,7 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
               citation,
               // Page chips open the PDF viewer, only here in the owner's own view and only with a PDF.
               pageHref: paper.pdf ? (page) => viewerHref(paper.id, { page }) : undefined,
+              figureHref: (figureId) => figuresHref({ figure: figureId }),
               emptySectionHint: (title) => (
                 <Link href={`/papers/${paper.id}/edit`} className="text-link hover:underline">
                   Add {title.toLowerCase()}
@@ -165,6 +170,7 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
           publishedPrecision: paper.publishedPrecision,
           doi: paper.doi,
           pmid: paper.pmid,
+          arxivId: paper.arxivId,
           sourceUrl: paper.sourceUrl,
           status: paper.status,
           starred: paper.starred,
@@ -177,6 +183,9 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
           coverFigureId: paper.cover?.figureId ?? null,
           tags: paper.tags,
           sectionsFilled: derived ? { filled: filledCount, total: derived.sections.length } : null,
+          highlightCount: paper.highlights.length,
+          figureCount: paper.figures.size,
+          hasPdf: paper.hasPdf,
         }}
       />
       <EntryBody

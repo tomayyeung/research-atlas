@@ -3,15 +3,24 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { getTemplate } from "@/lib/data/papers";
 import { ensureTag, linkTag, uploadCover } from "@/lib/data/mutations";
+import { getTemplate } from "@/lib/data/papers";
+import { PDFS_BUCKET } from "@/lib/data/pdf";
+import { FIGURES_BUCKET } from "@/lib/data/storage";
 import { DEFAULT_TEMPLATE, TAG_NAME_MAX } from "@/lib/domain";
 import { ImageValidationError } from "@/lib/images";
 import { lookupMetadata, type LookupResult } from "@/lib/metadata";
-import { normalizeDoi } from "@/lib/metadata/identify";
+import {
+  checkPaperDetails,
+  detailsColumns,
+  duplicateMessage,
+  paperDetailsSchema,
+  type DetailField,
+  type PaperDetailsInput,
+} from "@/lib/paper-details";
 import { blankDoc, templateDoc } from "@/lib/notes/builders";
 import { deriveNotes } from "@/lib/notes/derive";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, type ServerSupabase } from "@/lib/supabase/server";
 import { failure, SIGNED_OUT, uuid, type ActionResult } from "./shared";
 
 /**
@@ -145,73 +154,55 @@ export async function replaceCover(formData: FormData): Promise<ActionResult> {
   }
 }
 
+/**
+ * Fetch details for a DOI, PMID, PMCID, arXiv ID or article link. Links without an identifier are
+ * read server-side (public hosts only) for the identifiers and citation tags on the page.
+ */
 export async function lookupPaperMetadata(input: string): Promise<LookupResult> {
   const user = await getCurrentUser();
   if (!user) return { ok: false, error: "Your session has ended. Sign in again.", identifier: null };
-  return lookupMetadata(z.string().max(2000).parse(input));
+  const parsed = z.string().max(2000).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That identifier or link is too long.", identifier: null };
+  return lookupMetadata(parsed.data);
 }
 
 // ---------------------------------------------------------------------------
-// Add paper
+// Add paper, edit details, delete
 // ---------------------------------------------------------------------------
 
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((v) => (v === "" ? null : v))
-    .nullable()
-    .optional()
-    .transform((v) => v ?? null);
-
-const newPaperSchema = z.object({
-  title: z.string().trim().min(1, "A title is required.").max(1000),
-  authors: z
-    .array(
-      z.object({
-        given: z.string().trim().max(200).nullable().optional(),
-        family: z.string().trim().max(200).nullable().optional(),
-        literal: z.string().trim().max(400).nullable().optional(),
-      }),
-    )
-    .max(500),
-  journal: optionalText(500),
-  volume: optionalText(50),
-  issue: optionalText(50),
-  pages: optionalText(50),
-  publishedOn: z
-    .string()
-    .trim()
-    .regex(/^(\d{4})(-\d{2}(-\d{2})?)?$/, "Use YYYY, YYYY-MM or YYYY-MM-DD for the published date.")
-    .or(z.literal(""))
-    .optional(),
-  doi: optionalText(300),
-  pmid: z
-    .string()
-    .trim()
-    .regex(/^\d{0,10}$/, "A PMID is a number.")
-    .optional()
-    .transform((v) => (v ? v : null)),
-  arxivId: optionalText(50),
-  sourceUrl: z
-    .string()
-    .trim()
-    .max(2000)
-    .refine((v) => v === "" || /^https?:\/\//i.test(v), "The source link must start with http:// or https://")
-    .optional()
-    .transform((v) => (v ? v : null)),
+const newPaperSchema = paperDetailsSchema.extend({
   tags: z.array(z.object({ name: tagNameSchema, typeId: uuid })).max(50),
 });
 
 export type NewPaperInput = z.input<typeof newPaperSchema>;
 
-function parsePublished(value: string | undefined) {
-  if (!value) return { published_on: null, published_precision: "day" as const };
-  const [y, m, d] = value.split("-");
-  if (!m) return { published_on: `${y}-01-01`, published_precision: "year" as const };
-  if (!d) return { published_on: `${y}-${m}-01`, published_precision: "month" as const };
-  return { published_on: value, published_precision: "day" as const };
+/**
+ * Another of the user's papers with this DOI or PMID (RLS limits the search to their own), as the
+ * error to show. DOIs are stored normalized to lower case, so an exact match is enough; the unique
+ * indexes still catch anything this misses (see uniqueViolation).
+ */
+async function findDuplicate(
+  supabase: ServerSupabase,
+  ids: { doi: string | null; pmid: string | null },
+  exceptId?: string,
+): Promise<{ field: "doi" | "pmid"; error: string } | null> {
+  for (const field of ["doi", "pmid"] as const) {
+    const value = ids[field];
+    if (!value) continue;
+    let query = supabase.from("papers").select("title").eq(field, value);
+    if (exceptId) query = query.neq("id", exceptId);
+    const { data } = await query.limit(1).maybeSingle();
+    if (data) return { field, error: duplicateMessage(field, data.title) };
+  }
+  return null;
+}
+
+/** A unique-index violation on papers, as a message for the field it concerns. */
+function uniqueViolation(message: string): { field: "doi" | "pmid" | null; error: string } {
+  if (message.includes("papers_owner_doi_key")) return { field: "doi", error: "This DOI is already in your library." };
+  if (message.includes("papers_owner_pmid_key"))
+    return { field: "pmid", error: "This PMID is already in your library." };
+  return { field: null, error: "This paper is already in your library." };
 }
 
 /** Create a paper (status Draft, no notes) with optional cover image and tags. */
@@ -227,32 +218,11 @@ export async function createPaper(formData: FormData): Promise<ActionResult<{ id
   }
 
   const supabase = await createClient();
-  const doi = input.doi ? normalizeDoi(input.doi) : null;
+  const duplicate = await findDuplicate(supabase, input);
+  if (duplicate) return { ok: false, error: duplicate.error };
 
-  if (doi) {
-    // DOIs are stored normalized to lower case, so an exact match is enough.
-    const { data: existing } = await supabase.from("papers").select("id").eq("doi", doi).maybeSingle();
-    if (existing) return { ok: false, error: "This DOI is already in your library." };
-  }
-
-  const { data: paper, error } = await supabase
-    .from("papers")
-    .insert({
-      title: input.title,
-      authors: input.authors.filter((a) => a.family || a.given || a.literal),
-      journal: input.journal,
-      volume: input.volume,
-      issue: input.issue,
-      pages: input.pages,
-      ...parsePublished(input.publishedOn),
-      doi,
-      pmid: input.pmid,
-      arxiv_id: input.arxivId,
-      source_url: input.sourceUrl ?? (doi ? `https://doi.org/${doi}` : null),
-    })
-    .select("id")
-    .single();
-  if (error?.code === "23505") return { ok: false, error: "This paper is already in your library." };
+  const { data: paper, error } = await supabase.from("papers").insert(detailsColumns(input)).select("id").single();
+  if (error?.code === "23505") return { ok: false, error: uniqueViolation(error.message).error };
   if (error || !paper) return failure(error, "Couldn't save the paper. Try again.");
 
   const warnings: string[] = [];
@@ -279,4 +249,93 @@ export async function createPaper(formData: FormData): Promise<ActionResult<{ id
   refresh();
   // The paper exists even if tags or the cover failed; the client opens it and shows the warnings.
   return { ok: true, id: paper.id, warnings };
+}
+
+/** Like ActionResult, with the field an error belongs to (shown next to it) when there is one. */
+export type DetailsResult = { ok: true } | { ok: false; error: string; field?: DetailField };
+
+/**
+ * Edit Details: replace a paper's bibliographic details (validated like Add paper). Another paper
+ * with the same DOI or PMID is an error that names it.
+ */
+export async function updatePaperDetails(paperId: string, details: PaperDetailsInput): Promise<DetailsResult> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  const id = uuid.safeParse(paperId);
+  if (!id.success) return { ok: false, error: "Paper not found." };
+  const checked = checkPaperDetails(details);
+  if (!checked.ok) return { ok: false, error: checked.error, field: checked.field ?? undefined };
+
+  try {
+    const supabase = await createClient();
+    const duplicate = await findDuplicate(supabase, checked.details, id.data);
+    if (duplicate) return { ok: false, ...duplicate };
+
+    const { error, count } = await supabase
+      .from("papers")
+      .update(detailsColumns(checked.details), { count: "exact" })
+      .eq("id", id.data);
+    if (error?.code === "23505") {
+      const { field, error: message } = uniqueViolation(error.message);
+      return { ok: false, error: message, field: field ?? undefined };
+    }
+    if (error) throw error;
+    if (!count) return { ok: false, error: "Paper not found. It may have been deleted." };
+    refresh();
+    return { ok: true };
+  } catch (err) {
+    return failure(err, "Couldn't save the details. Try again.");
+  }
+}
+
+/** Every file under {owner}/{paper}/ in a bucket (listed a page at a time). */
+async function listPaperFiles(supabase: ServerSupabase, bucket: string, folder: string): Promise<string[]> {
+  const paths: string[] = [];
+  for (let offset = 0; ; offset += LIST_PAGE) {
+    const { data, error } = await supabase.storage.from(bucket).list(folder, { limit: LIST_PAGE, offset });
+    if (error) throw new Error(`${bucket}: ${error.message}`);
+    paths.push(...data.map((f) => `${folder}/${f.name}`));
+    if (data.length < LIST_PAGE) return paths;
+  }
+}
+
+const LIST_PAGE = 1000;
+
+/**
+ * Delete a paper. Its notes (with version history), findings, figures, highlights, PDF page text,
+ * tag links, comments and share links cascade with the row; the tags themselves stay. Then its
+ * files go from both buckets ({owner}/{paper}/ in figures and pdfs): best-effort, since the paper
+ * is already gone, so a storage problem is logged rather than reported.
+ */
+export async function deletePaper(paperId: string): Promise<ActionResult<{ title: string }>> {
+  const user = await getCurrentUser();
+  if (!user) return SIGNED_OUT;
+  try {
+    const id = uuid.parse(paperId);
+    const supabase = await createClient();
+    const { data: paper } = await supabase.from("papers").select("title").eq("id", id).maybeSingle();
+    if (!paper) return { ok: false, error: "Paper not found. It may have been deleted already." };
+
+    const { error, count } = await supabase.from("papers").delete({ count: "exact" }).eq("id", id);
+    if (error) throw error;
+    if (!count) return { ok: false, error: "Paper not found. It may have been deleted already." };
+
+    const folder = `${user.id}/${id}`;
+    for (const bucket of [FIGURES_BUCKET, PDFS_BUCKET]) {
+      try {
+        const paths = await listPaperFiles(supabase, bucket, folder);
+        for (let i = 0; i < paths.length; i += LIST_PAGE) {
+          const { error: removeError } = await supabase.storage.from(bucket).remove(paths.slice(i, i + LIST_PAGE));
+          if (removeError) throw new Error(`${bucket}: ${removeError.message}`);
+        }
+      } catch (err) {
+        console.error(`deletePaper: couldn't remove the files of paper ${id}`, err);
+      }
+    }
+    // No refresh(): it would re-render this paper's page as "not found" before the client leaves
+    // it. The client refreshes once it has (DeletePaperDialog, LibraryView).
+    return { ok: true, title: paper.title };
+  } catch (err) {
+    return failure(err, "Couldn't delete the paper. Try again.");
+  }
 }

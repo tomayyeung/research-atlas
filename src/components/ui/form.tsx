@@ -7,15 +7,21 @@ export const inputClass =
 export const textareaClass =
   "w-full min-w-0 resize-y border border-line-strong bg-surface px-2 py-1.5 text-body-sm text-fg placeholder:text-fg-3 focus:border-neutral-strong focus:outline-none";
 
+/**
+ * Labelled form control. An `error` replaces the hint; its id is `${htmlFor}-error`, for the
+ * control's aria-describedby.
+ */
 export function Field({
   label,
   hint,
+  error,
   children,
   className,
   htmlFor,
 }: {
   label: string;
   hint?: ReactNode;
+  error?: ReactNode;
   children: ReactNode;
   className?: string;
   htmlFor?: string;
@@ -26,7 +32,13 @@ export function Field({
         {label}
       </label>
       {children}
-      {hint && <p className="text-caption text-fg-3">{hint}</p>}
+      {error ? (
+        <p id={htmlFor && `${htmlFor}-error`} className="text-caption text-error">
+          {error}
+        </p>
+      ) : (
+        hint && <p className="text-caption text-fg-3">{hint}</p>
+      )}
     </div>
   );
 }

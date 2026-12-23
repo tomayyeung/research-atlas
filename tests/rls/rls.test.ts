@@ -347,6 +347,102 @@ describe("database rules", () => {
     expect((await A.client.from("notes").select("id").eq("paper_id", id)).data).toEqual([]);
     expect((await A.client.from("highlights").select("id").eq("paper_id", id)).data).toEqual([]);
   });
+
+  it("deleting a paper (as deletePaper does) removes every child row, cover included, but keeps tags", async () => {
+    const tmp = await A.client.from("papers").insert({ title: "to delete: everything" }).select("id").single();
+    const id = tmp.data!.id;
+    const note = await A.client.from("notes").insert({ paper_id: id }).select("id").single();
+    const noteRowId = note.data!.id;
+    // Versions are written by save_note; insert one directly.
+    expect((await admin.from("note_versions").insert({ owner_id: A.id, note_id: noteRowId, doc: doc() })).error).toBe(
+      null,
+    );
+    const found = await A.client
+      .from("findings")
+      .insert({ paper_id: id, label: "F1", node_id: "fnd_delete_all" })
+      .select("id")
+      .single();
+    const fig = await A.client
+      .from("figures")
+      .insert({ paper_id: id, image_path: `${A.id}/${id}/cover.png`, finding_id: found.data!.id })
+      .select("id")
+      .single();
+    expect((await A.client.from("papers").update({ cover_figure_id: fig.data!.id }).eq("id", id)).error).toBeNull();
+    const children = await Promise.all([
+      A.client.from("highlights").insert({ paper_id: id, page: 1, quote: "q" }),
+      A.client.from("paper_pages").insert({ paper_id: id, page: 1, text: "page text" }),
+      A.client.from("paper_tags").insert({ paper_id: id, tag_id: tagId }),
+      A.client.from("comments").insert({ paper_id: id, anchor_node_id: "c1", body: "to self" }),
+      A.client.from("share_links").insert({ paper_id: id }),
+    ]);
+    expect(children.map((r) => r.error)).toEqual([null, null, null, null, null]);
+
+    const del = await A.client.from("papers").delete({ count: "exact" }).eq("id", id);
+    expect(del.error).toBeNull();
+    expect(del.count).toBe(1);
+
+    const byPaper = [
+      "notes",
+      "findings",
+      "figures",
+      "highlights",
+      "paper_pages",
+      "paper_tags",
+      "comments",
+      "share_links",
+    ] as const;
+    for (const table of byPaper) {
+      const { data, error } = await admin.from(table).select("paper_id").eq("paper_id", id);
+      expect(error).toBeNull();
+      expect({ table, rows: data }).toEqual({ table, rows: [] });
+    }
+    expect((await admin.from("note_versions").select("id").eq("note_id", noteRowId)).data).toEqual([]);
+    // The tag itself stays for the user's other papers.
+    expect((await admin.from("tags").select("id").eq("id", tagId)).data).toEqual([{ id: tagId }]);
+  });
+
+  it("B can't change A's bibliographic details or delete A's paper and its children", async () => {
+    const before = await admin.from("papers").select("*").eq("id", paperId).single();
+    const update = await B.client
+      .from("papers")
+      .update(
+        {
+          title: "hijacked",
+          authors: [{ family: "Mallory" }],
+          journal: "Evil Journal",
+          volume: "1",
+          issue: "2",
+          pages: "3-4",
+          published_on: "2001-01-01",
+          published_precision: "year",
+          doi: "10.6666/hijacked",
+          pmid: "666",
+          arxiv_id: "2401.66666",
+          source_url: "https://evil.example/",
+        },
+        { count: "exact" },
+      )
+      .eq("id", paperId);
+    expect(update.count).toBe(0);
+    const del = await B.client.from("papers").delete({ count: "exact" }).eq("id", paperId);
+    expect(del.count).toBe(0);
+
+    const after = await admin.from("papers").select("*").eq("id", paperId).single();
+    expect(after.data).toEqual(before.data);
+    expect((await admin.from("notes").select("id").eq("paper_id", paperId)).data).toHaveLength(1);
+    expect((await admin.from("highlights").select("id").eq("paper_id", paperId)).data!.length).toBeGreaterThan(0);
+
+    // Nor can B empty A's PDF folder (deletePaper removes files with the caller's session).
+    const pdfPath = `${A.id}/${paperId}/${crypto.randomUUID()}.pdf`;
+    const up = await A.client.storage
+      .from("pdfs")
+      .upload(pdfPath, Buffer.from("%PDF-1.4\n"), { contentType: "application/pdf" });
+    expect(up.error).toBeNull();
+    expect((await B.client.storage.from("pdfs").list(`${A.id}/${paperId}`)).data ?? []).toEqual([]);
+    await B.client.storage.from("pdfs").remove([pdfPath]);
+    expect((await A.client.storage.from("pdfs").download(pdfPath)).error).toBeNull();
+    await A.client.storage.from("pdfs").remove([pdfPath]);
+  });
 });
 
 describe("tag types", () => {

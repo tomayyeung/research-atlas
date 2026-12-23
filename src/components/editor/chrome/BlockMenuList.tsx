@@ -30,7 +30,7 @@ export function activeIndex(items: BlockAction[], picked: { query: string; index
 
 /**
  * The block catalog as a listbox: icon (or H2/H3 glyph), title, one-line description and
- * shortcut. Used by the `/` menu and the block handle's "+". Keyboard handling is the owner's.
+ * shortcut (or the Markdown to type, like "---"). Used by the `/` menu and the block handle's "+". Keyboard handling is the owner's.
  */
 export function BlockMenuList({
   items,
@@ -102,9 +102,9 @@ export function BlockMenuList({
             <span className="text-label text-fg">{item.title}</span>
             <span className="text-caption text-fg-3">{item.disabledReason ?? item.description}</span>
           </span>
-          {item.shortcut && (
+          {(item.shortcut || item.typed) && (
             <span className="mt-0.5 shrink-0 font-mono text-mono-sm text-fg-3">
-              {formatShortcut(item.shortcut, apple)}
+              {item.shortcut ? formatShortcut(item.shortcut, apple) : item.typed}
             </span>
           )}
         </div>

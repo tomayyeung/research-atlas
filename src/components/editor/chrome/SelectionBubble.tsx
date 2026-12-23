@@ -103,7 +103,7 @@ export function SelectionBubble({
             <ToolSeparator className="mx-[3px] h-[18px]" />
             <ToolButton icon="message" text="Comment" label="Comment" unavailable={COMMENTS_LATER} />
             <ToolButton
-              icon="cite"
+              icon="file"
               text="Cite page"
               label="Cite page"
               title="Cite a page of the paper after the selection"

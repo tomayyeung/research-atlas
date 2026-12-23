@@ -17,6 +17,28 @@ async function signUp(page: Page, email: string) {
   await page.waitForURL("**/library**");
 }
 
+/** Accounts this file signs up through the UI; afterAll deletes them and their files. */
+const signedUp: string[] = [];
+
+test.afterAll(async () => {
+  if (!signedUp.length) return;
+  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+    auth: { persistSession: false },
+  });
+  const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  for (const user of data?.users.filter((u) => u.email && signedUp.includes(u.email)) ?? []) {
+    for (const bucket of ["pdfs", "figures"]) {
+      const { data: folders } = await admin.storage.from(bucket).list(user.id);
+      for (const folder of folders ?? []) {
+        const { data: files } = await admin.storage.from(bucket).list(`${user.id}/${folder.name}`);
+        const paths = (files ?? []).map((f) => `${user.id}/${folder.name}/${f.name}`);
+        if (paths.length) await admin.storage.from(bucket).remove(paths);
+      }
+    }
+    await admin.auth.admin.deleteUser(user.id);
+  }
+});
+
 async function signIn(page: Page, email: string, password: string) {
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
@@ -58,6 +80,7 @@ test("a session whose account no longer exists lands on the login page instead o
 
 test("new user: sign up, add a paper, create notes, set status and flags", async ({ page }) => {
   const email = `e2e-${Date.now().toString(36)}@example.test`;
+  signedUp.push(email);
 
   // Sign up (open registration, email + password typed twice).
   await page.goto("/signup");
@@ -210,7 +233,9 @@ test("demo library: tiles, filters, detail panel and entry navigation", async ({
 });
 
 test("tag types: rename, recolor and delete (moving the tags)", async ({ page }) => {
-  await signUp(page, `e2e-types-${Date.now().toString(36)}@example.test`);
+  const email = `e2e-types-${Date.now().toString(36)}@example.test`;
+  signedUp.push(email);
+  await signUp(page, email);
 
   // A paper with one Topic tag and one tag in a new "Cell line" type.
   await page.getByRole("button", { name: "Add your first paper" }).click();

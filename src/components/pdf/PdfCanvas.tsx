@@ -3,7 +3,7 @@
 import "./pdf.css";
 
 import clsx from "clsx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/icons/Icon";
 import {
@@ -310,9 +310,14 @@ export function PdfCanvas({
     <div className={clsx("relative min-h-0 bg-canvas", className)}>
       {/* PDF.js's viewer styles, served from /pdfjs (see scripts/copy-pdfjs-assets.mjs). React hoists
           and de-duplicates this stylesheet; importing the CSS from pdfjs-dist isn't possible because
-          the package is a server external. */}
-      {/* eslint-disable-next-line @next/next/no-css-tags */}
-      <link rel="stylesheet" href="/pdfjs/pdf_viewer.css" precedence="low" />
+          the package is a server external. React suspends until a new stylesheet has loaded: its own
+          boundary keeps that wait here, instead of hiding the nearest page-level boundary (the whole
+          entry page went blank for a moment when the preview appeared). PDF.js itself takes longer
+          to load than this file, so pages never render unstyled. */}
+      <Suspense fallback={null}>
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" href="/pdfjs/pdf_viewer.css" precedence="low" />
+      </Suspense>
       <div
         ref={containerRef}
         className="ra-pdf-container absolute inset-0 overflow-auto"

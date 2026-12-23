@@ -3,6 +3,7 @@ import { Fragment, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { moveCaretBelow } from "../extensions/caret";
 import { dropPoint } from "@tiptap/pm/transform";
+import { BlockShortcuts } from "./blockShortcuts";
 import { Chrome, chromeData } from "./chromeStorage";
 import { SlashCommands } from "./SlashMenu";
 
@@ -46,7 +47,7 @@ const HighlightDrop = Extension.create({
   },
 });
 
-/** The chrome's own extensions: Mod-K, the `/` menu, dropping highlights into the notes. */
+/** The chrome's own extensions: Mod-K, the `/` menu, block shortcuts, dropping highlights into the notes. */
 export function chromeExtensions() {
-  return [Chrome, SlashCommands, HighlightDrop];
+  return [Chrome, SlashCommands, BlockShortcuts, HighlightDrop];
 }

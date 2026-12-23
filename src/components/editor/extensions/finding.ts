@@ -15,20 +15,54 @@ declare module "@tiptap/core" {
     finding: {
       /** Insert a top-level finding (labelled automatically) and focus its title. */
       insertFinding: () => ReturnType;
-      /** Link or unlink a figure (a `figures` row id) to the finding with `findingId`. */
+      /**
+       * Link a figure (a `figures` row id) to the finding with `findingId` and unlink it from
+       * every other finding, or with null unlink it from all: a figure belongs to one finding at
+       * most (`figures.finding_id`). One transaction, so one undo step.
+       */
+      setFigureFinding: (figureId: string, findingId: string | null) => ReturnType;
+      /** Link a figure to the finding with `findingId` (see `setFigureFinding`), or unlink it if it is linked there. */
       toggleFindingFigure: (findingId: string, figureId: string) => ReturnType;
     };
   }
 }
 
+/** Finding nodes with their positions, in document order. */
+function findingNodes(doc: PMNode): { node: PMNode; pos: number }[] {
+  const found: { node: PMNode; pos: number }[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "finding") found.push({ node, pos });
+    // Findings are blocks: no need to look inside paragraphs, headings or findings.
+    return !node.isTextblock;
+  });
+  return found;
+}
+
 /** Findings in document order. */
 export function listFindings(doc: PMNode): FindingAttrs[] {
-  const findings: FindingAttrs[] = [];
-  doc.descendants((node) => {
-    if (node.type.name === "finding") findings.push(node.attrs as FindingAttrs);
-    return node.type.name !== "finding";
-  });
-  return findings;
+  return findingNodes(doc).map(({ node }) => node.attrs as FindingAttrs);
+}
+
+/**
+ * The finding a figure is linked to: the first one (in document order) that lists it, as
+ * save_note decides. Older documents may list a figure under several findings.
+ */
+export function findingOfFigure<T extends Pick<FindingAttrs, "figureIds">>(
+  findings: readonly T[],
+  figureId: string,
+): T | null {
+  return findings.find((finding) => finding.figureIds.includes(figureId)) ?? null;
+}
+
+/**
+ * The figures of finding `findingId` that are linked to it, i.e. not to an earlier finding too,
+ * each once (a hand-edited Markdown view can list one twice).
+ */
+export function linkedFigureIds(doc: PMNode, findingId: string): string[] {
+  const findings = listFindings(doc);
+  const own = findings.find((finding) => finding.id === findingId);
+  if (!own) return [];
+  return [...new Set(own.figureIds)].filter((figureId) => findingOfFigure(findings, figureId) === own);
 }
 
 /**
@@ -61,13 +95,7 @@ function hasFindingData(node: PMNode): boolean {
 }
 
 function findFinding(doc: PMNode, id: string): { node: PMNode; pos: number } | null {
-  const found: { node: PMNode; pos: number }[] = [];
-  doc.descendants((node, pos) => {
-    if (found.length) return false;
-    if (node.type.name === "finding" && node.attrs.id === id) found.push({ node, pos });
-    return node.type.name !== "finding";
-  });
-  return found[0] ?? null;
+  return findingNodes(doc).find(({ node }) => node.attrs.id === id) ?? null;
 }
 
 function parseFigureIds(value: string | null): string[] {
@@ -148,15 +176,31 @@ export const Finding = Node.create({
           return true;
         },
 
+      setFigureFinding:
+        (figureId, findingId) =>
+        ({ tr, dispatch }) => {
+          const findings = findingNodes(tr.doc);
+          if (findingId !== null && !findings.some(({ node }) => node.attrs.id === findingId)) return false;
+          if (!dispatch) return true;
+          // Attribute changes don't move positions, so every finding can be updated in place.
+          for (const { node, pos } of findings) {
+            const ids: string[] = node.attrs.figureIds;
+            const next =
+              node.attrs.id === findingId
+                ? ids.includes(figureId)
+                  ? ids
+                  : [...ids, figureId]
+                : ids.filter((id) => id !== figureId);
+            if (next.length !== ids.length) tr.setNodeAttribute(pos, "figureIds", next);
+          }
+          return true;
+        },
+
       toggleFindingFigure:
         (findingId, figureId) =>
-        ({ tr, dispatch }) => {
-          const found = findFinding(tr.doc, findingId);
-          if (!found) return false;
-          const ids: string[] = found.node.attrs.figureIds;
-          const next = ids.includes(figureId) ? ids.filter((id) => id !== figureId) : [...ids, figureId];
-          if (dispatch) tr.setNodeAttribute(found.pos, "figureIds", next);
-          return true;
+        ({ tr, commands }) => {
+          const linked = findingOfFigure(listFindings(tr.doc), figureId)?.id === findingId;
+          return commands.setFigureFinding(figureId, linked ? null : findingId);
         },
     };
   },

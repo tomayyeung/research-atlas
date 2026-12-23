@@ -36,7 +36,11 @@ local Supabase doesn't require email confirmation.
 | `SUPABASE_SECRET_KEY`                  | `supabase status` → Secret key (server only; used by `pnpm seed`)                                                                                       |
 | `METADATA_CONTACT_EMAIL`               | Optional. Sent to Crossref as `mailto` for its polite request pool; also needed for Unpaywall's open-access PDF lookup by DOI (arXiv works without it). |
 
-Useful local URLs: Supabase Studio at http://127.0.0.1:54323, Mailpit (captured emails) at http://127.0.0.1:54324.
+Useful local URL: Supabase Studio at http://127.0.0.1:54323.
+
+To keep RAM and CPU use down, `supabase/config.jsonc` turns off the local services this app doesn't use: Realtime, analytics (Logflare and Vector, so Studio's log pages are empty), edge functions, and the Mailpit email catcher (sign-in is password-only with email confirmation off, so no email is sent). Turn one back on there and run `supabase stop && supabase start` if you need it.
+
+Each Supabase CLI upgrade downloads new images and keeps the old ones (several GB). With Supabase running, `docker rmi $(docker images -q 'public.ecr.aws/supabase/*') 2>/dev/null` removes only the images no container is using; run it while Supabase is stopped and it would delete the current ones too.
 
 ## Scripts
 

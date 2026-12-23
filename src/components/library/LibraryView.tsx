@@ -50,9 +50,12 @@ export function LibraryView({
   const [searching, startSearch] = useTransition();
   const { overrides, toggle } = useLibraryFlags();
 
+  // Papers deleted from the panel, hidden until the refreshed list arrives without them.
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
   const papers = useMemo(
-    () => serverPapers.map((p) => (overrides[p.id] ? { ...p, ...overrides[p.id] } : p)),
-    [serverPapers, overrides],
+    () =>
+      serverPapers.filter((p) => !deleted.has(p.id)).map((p) => (overrides[p.id] ? { ...p, ...overrides[p.id] } : p)),
+    [serverPapers, overrides, deleted],
   );
 
   const visible = useMemo(() => applyFilters(papers, filters, searchMatches), [papers, filters, searchMatches]);
@@ -163,7 +166,11 @@ export function LibraryView({
             </button>
           )}
           <div className="flex-1" />
-          <Button icon="download" disabled title="Markdown/JSON export arrives with the editor (M2) and settings (M5)">
+          <Button
+            icon="download"
+            disabled
+            title="Library-wide Markdown/JSON export arrives with Import & export (M5). Export one paper from its entry page."
+          >
             Export
           </Button>
           <AddPaperButton />
@@ -262,6 +269,13 @@ export function LibraryView({
             syncUrl(filters, null);
           }}
           onToggleFlag={(flag) => selected && toggleFlag(selected, flag)}
+          onDeleted={(id) => {
+            setDeleted((ids) => new Set(ids).add(id));
+            // The first visible paper becomes the selection, as when the Library opens.
+            setSelectedId(null);
+            syncUrl(filters, null);
+            router.refresh();
+          }}
         />
       </div>
     </div>

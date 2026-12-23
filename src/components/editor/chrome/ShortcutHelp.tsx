@@ -1,12 +1,21 @@
 "use client";
 
-import { formatShortcut } from "../blocks";
+import { formatShortcut, getBlock } from "../blocks";
 import { MOVE_BLOCK_SHORTCUTS, TABLE_SHORTCUTS } from "../extensions/blockKeys";
 import { SHORTCUTS, useIsApple } from "./shortcuts";
 
 type Row = { label: string; keys: string; markdown?: boolean };
 
-const GROUPS: { title: string; rows: Row[] }[] = [
+/** A block's row, with its key shortcut (or the Markdown to type) from the block catalog. */
+function blockRow(id: string, label?: string): Row {
+  const block = getBlock(id);
+  if (!block) throw new Error(`No block "${id}"`);
+  const title = label ?? block.title;
+  if (block.shortcut) return { label: title, keys: block.shortcut };
+  return { label: `${title} (type on an empty line)`, keys: block.typed ?? "", markdown: true };
+}
+
+export const SHORTCUT_GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: "Text",
     rows: [
@@ -22,14 +31,21 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   {
     title: "Blocks",
     rows: [
-      { label: "Paragraph", keys: "Mod-Alt-0" },
-      { label: "Heading 2 (new section)", keys: "Mod-Alt-2" },
-      { label: "Heading 3", keys: "Mod-Alt-3" },
-      { label: "Numbered list", keys: "Mod-Shift-7" },
-      { label: "Bulleted list", keys: "Mod-Shift-8" },
-      { label: "Checklist", keys: "Mod-Shift-9" },
-      { label: "Quote", keys: "Mod-Shift-B" },
-      { label: "Code block", keys: "Mod-Alt-C" },
+      blockRow("paragraph"),
+      blockRow("heading2", "Heading 2 (new section)"),
+      blockRow("heading3"),
+      blockRow("orderedList"),
+      blockRow("bulletList"),
+      blockRow("taskList"),
+      blockRow("blockquote"),
+      blockRow("codeBlock"),
+      blockRow("table"),
+      blockRow("image"),
+      blockRow("divider"),
+      blockRow("footnote"),
+      blockRow("finding", "Finding (F1, F2 …)"),
+      blockRow("pageChip", "Cite page (p. 4)"),
+      blockRow("paperQuote"),
       { label: "Add any block", keys: "/", markdown: true },
     ],
   },
@@ -80,7 +96,7 @@ export function ShortcutHelp() {
         <p className="text-title">Keyboard shortcuts</p>
         <p className="text-caption text-fg-3">Type / anywhere to add a block.</p>
       </div>
-      {GROUPS.map((group) => (
+      {SHORTCUT_GROUPS.map((group) => (
         <section key={group.title} className="border-b border-line px-3 py-2 last:border-b-0">
           <h3 className="mb-1 eyebrow">{group.title}</h3>
           <dl className="flex flex-col gap-0.5">

@@ -97,3 +97,10 @@ export function readCursor(paperId: string): SavedCursor | null {
   const c = read<SavedCursor>(CURSOR_KEY(paperId));
   return c && Number.isInteger(c.pos) && Number.isInteger(c.docSize) ? c : null;
 }
+
+/** Forget a deleted paper's queued quotes and figures and its saved cursor on this device. */
+export function clearPaperQueues(paperId: string) {
+  write(QUEUE_KEY(paperId), null);
+  write(FIGURE_QUEUE_KEY(paperId), null);
+  write(CURSOR_KEY(paperId), null);
+}

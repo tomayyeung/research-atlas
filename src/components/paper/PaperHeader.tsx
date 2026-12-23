@@ -3,7 +3,7 @@
 import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { addPaperTag, removePaperTag } from "@/app/actions/papers";
 import { Icon } from "@/components/icons/Icon";
-import { Button, IconButton } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { KeyValue } from "@/components/ui/bits";
 import { CoverImage } from "@/components/ui/CoverImage";
 import { FlagToggle } from "@/components/ui/FlagToggle";
@@ -34,6 +34,7 @@ import {
 } from "@/lib/format";
 import { TagPicker, type PickedTag } from "@/components/tags/TagPicker";
 import { CoverReplaceButton } from "./CoverReplaceButton";
+import { PaperActionsMenu } from "./PaperActionsMenu";
 import { StatusSelect } from "./StatusSelect";
 import { useFlags } from "./usePaperActions";
 
@@ -49,6 +50,7 @@ export type HeaderPaper = {
   publishedPrecision: DatePrecision;
   doi: string | null;
   pmid: string | null;
+  arxivId: string | null;
   sourceUrl: string | null;
   status: PaperStatus;
   starred: boolean;
@@ -62,6 +64,10 @@ export type HeaderPaper = {
   coverFigureId?: string | null;
   tags: TagT[];
   sectionsFilled: { filled: number; total: number } | null;
+  /** For the delete confirmation. */
+  highlightCount: number;
+  figureCount: number;
+  hasPdf: boolean;
 };
 
 const AUTHOR_PREVIEW = 7;
@@ -325,20 +331,28 @@ export function PaperHeader({ paper }: { paper: HeaderPaper }) {
             Copy citation
           </Button>
           <ExportMenu paperId={paper.id} hasNotes={paper.sectionsFilled !== null} />
-          <Menu>
-            <MenuTrigger asChild>
-              <IconButton icon="more" label="More actions" />
-            </MenuTrigger>
-            <MenuContent align="end" className="w-[240px]">
-              <MenuItem
-                icon="link"
-                title="Copy link to this entry"
-                onSelect={() => copy(window.location.href.split("#")[0]!, "Link copied")}
-              />
-              {paper.doi && <MenuItem icon="copy" title="Copy DOI" onSelect={() => copy(paper.doi!, "DOI copied")} />}
-              <MenuItem icon="trash" title="Delete paper" description="Coming in a later milestone" disabled />
-            </MenuContent>
-          </Menu>
+          <PaperActionsMenu
+            paper={paper}
+            deletable={{
+              id: paper.id,
+              title: paper.title,
+              hasNotes: paper.sectionsFilled !== null,
+              highlights: paper.highlightCount,
+              figures: paper.figureCount,
+              hasCover: Boolean(paper.coverFigureId),
+              hasPdf: paper.hasPdf,
+            }}
+            leadingItems={
+              <>
+                <MenuItem
+                  icon="link"
+                  title="Copy link to this entry"
+                  onSelect={() => copy(window.location.href.split("#")[0]!, "Link copied")}
+                />
+                {paper.doi && <MenuItem icon="copy" title="Copy DOI" onSelect={() => copy(paper.doi!, "DOI copied")} />}
+              </>
+            }
+          />
         </div>
       </div>
     </section>

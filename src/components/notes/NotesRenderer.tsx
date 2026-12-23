@@ -1,10 +1,12 @@
 import clsx from "clsx";
+import { figureOwners, ownedFigureIds } from "@/lib/figures/link";
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { CheckboxMark, PageChip } from "@/components/ui/bits";
 import { CoverImage } from "@/components/ui/CoverImage";
-import { inlineText } from "@/lib/notes/derive";
+import { eachBlock, inlineText } from "@/lib/notes/derive";
 import { docFigureCaptions, figureName } from "./figureName";
+import { NotesAnchor } from "./NotesAnchor";
 import {
   isSectionHeading,
   type AutoSection,
@@ -37,6 +39,17 @@ export type RenderContext = {
   autoSection?: (section: AutoSection) => ReactNode;
   /** Figure names (label, caption excerpt or "Figure N") by figure id; NotesRenderer fills this in. */
   figureNames?: Map<string, string>;
+  /** The block id of each figure's first appearance in these notes, by figure id; NotesRenderer fills this in. */
+  figureAnchors?: Map<string, string>;
+  /** Figure id → the finding that owns it (see figureOwners). */
+  figureOwners?: Map<string, string>;
+  /**
+   * Where a finding's linked figure links when it isn't shown in these notes (the owner's Figures
+   * page). Omitted, such figures are named without a link: views that must stay in place or never
+   * reach the owner's library (shared links, the editor's preview) leave it out. Figures shown in
+   * the notes always link to their block here.
+   */
+  figureHref?: (figureId: string) => string;
   /**
    * Where a page chip links (the owner's PDF viewer). Omitted, chips are plain labels: views that
    * must never reach the PDF (shared links, previews) leave it out.
@@ -117,10 +130,10 @@ function Inline({
           case "footnote": {
             const n = footnotes.get(node.attrs.id);
             return (
-              <sup key={i} id={`fnref-${node.attrs.id}`}>
-                <a href={`#fn-${node.attrs.id}`} aria-label={`Footnote ${n}`} className="text-link">
+              <sup key={i} id={`fnref-${node.attrs.id}`} className="scroll-mt-16">
+                <NotesAnchor target={`fn-${node.attrs.id}`} aria-label={`Footnote ${n}`} className="text-link">
                   {n}
-                </a>
+                </NotesAnchor>
               </sup>
             );
           }
@@ -169,29 +182,59 @@ function FigureBlock({ node, ctx }: { node: FigureNode; ctx: RenderContext }) {
   );
 }
 
+/** Link classes for references inside the notes (figure names on findings, footnote pages). */
+const refLink = "text-link underline underline-offset-2 hover:decoration-2";
+
+/**
+ * A finding's linked figure: a link to the figure's block when it's in these notes (it scrolls
+ * there and briefly emphasizes it), else to `figureHref` (the Figures page), else its name.
+ */
+function FigureRef({ figureId, name, ctx }: { figureId: string; name: string; ctx: RenderContext }) {
+  const anchor = ctx.figureAnchors?.get(figureId);
+  if (anchor) {
+    return (
+      <NotesAnchor target={anchor} emphasize title={`Show ${name} in these notes`} className={refLink}>
+        {name}
+      </NotesAnchor>
+    );
+  }
+  const href = ctx.figureHref?.(figureId);
+  if (href) {
+    return (
+      <Link href={href} title={`Open ${name} on the Figures page`} className={refLink}>
+        {name}
+      </Link>
+    );
+  }
+  return <>{name}</>;
+}
+
 function FindingItem({ node, ctx, footnotes }: { node: FindingNode; ctx: RenderContext; footnotes: FootnoteIndex }) {
   const title = node.attrs.title.trim();
   const lead = `${node.attrs.label}${title ? ` · ${title}` : ""}${title && !/[.!?:]$/.test(title) ? "." : ""}`;
-  const figureLabels = node.attrs.figureIds
-    .map((id) => ctx.figureNames?.get(id) ?? ctx.figures.get(id)?.label)
-    .filter(Boolean) as string[];
+  const linked = (
+    ctx.figureOwners ? ownedFigureIds(node, ctx.figureOwners) : [...new Set(node.attrs.figureIds)]
+  ).flatMap((id) => {
+    const name = ctx.figureNames?.get(id) ?? ctx.figures.get(id)?.label;
+    return name ? [{ id, name }] : [];
+  });
   return (
     <>
       <strong className="font-semibold">{lead}</strong>{" "}
       <Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />
-      {figureLabels.length > 0 && (
+      {linked.length > 0 && (
         <>
           {" ("}
-          {figureLabels.map((label, i) => (
-            <Fragment key={label}>
+          {linked.map(({ id, name }, i) => (
+            <Fragment key={id}>
               {i > 0 && ", "}
-              <span className="text-link underline underline-offset-2">{label}</span>
+              <FigureRef figureId={id} name={name} ctx={ctx} />
             </Fragment>
           ))}
           {")"}
         </>
       )}
-      {figureLabels.length > 0 && !/[.!?]$/.test(inlineText(node.content)) ? "." : ""}
+      {linked.length > 0 && !/[.!?]$/.test(inlineText(node.content)) ? "." : ""}
     </>
   );
 }
@@ -351,6 +394,21 @@ function EmptySection({ title, ctx }: { title: string; ctx: RenderContext }) {
 const isBlankParagraph = (node: BlockNode) => node.type === "paragraph" && !node.content?.length;
 
 /**
+ * Ids of the auto sections (Paper details, Tags) that have something written under them: the
+ * only ones NotesRenderer shows (see AutoSectionHead), so an outline of the rendered notes should
+ * list them too.
+ */
+export function writtenAutoSections(nodes: readonly BlockNode[]): Set<string> {
+  const written = new Set<string>();
+  let auto: string | null = null;
+  for (const node of nodes) {
+    if (isSectionHeading(node)) auto = node.attrs.auto ? node.attrs.id : null;
+    else if (auto !== null && !isBlankParagraph(node)) written.add(auto);
+  }
+  return written;
+}
+
+/**
  * An auto section (Paper details, Tags) that only holds its generated part is left out: the entry
  * header already shows it. Anything written under it is shown, after the generated part, so no
  * text in the notes is ever hidden (exports keep it too).
@@ -378,6 +436,7 @@ function AutoSectionHead({
 /** Render top-level blocks, grouping consecutive findings and marking empty sections. */
 function renderBlocks(nodes: BlockNode[], ctx: RenderContext, footnotes: FootnoteIndex) {
   const out: ReactNode[] = [];
+  const writtenAuto = writtenAutoSections(nodes);
   let i = 0;
   let skipAuto = false;
 
@@ -387,9 +446,7 @@ function renderBlocks(nodes: BlockNode[], ctx: RenderContext, footnotes: Footnot
     if (isSectionHeading(node)) {
       skipAuto = false;
       if (node.attrs.auto) {
-        let end = i + 1;
-        while (end < nodes.length && !isSectionHeading(nodes[end]!)) end += 1;
-        skipAuto = nodes.slice(i + 1, end).every(isBlankParagraph);
+        skipAuto = !writtenAuto.has(node.attrs.id);
         if (!skipAuto) out.push(<AutoSectionHead key={node.attrs.id} node={node} ctx={ctx} footnotes={footnotes} />);
       } else {
         out.push(<Block key={node.attrs.id} node={node} ctx={ctx} footnotes={footnotes} />);
@@ -448,6 +505,12 @@ export function NotesRenderer({
 }) {
   const index: FootnoteIndex = new Map(footnotes.map((f, i) => [f.id, i + 1]));
   const captions = docFigureCaptions(doc.content);
+  const figureAnchors = new Map<string, string>();
+  eachBlock(doc.content, (node) => {
+    if (node.type === "figure" && node.attrs.figureId && node.attrs.id && !figureAnchors.has(node.attrs.figureId)) {
+      figureAnchors.set(node.attrs.figureId, node.attrs.id);
+    }
+  });
   const figureIds = [...ctx.figures.keys()];
   const figureNames = new Map(
     figureIds.map((id, i) => [
@@ -457,7 +520,11 @@ export function NotesRenderer({
   );
   return (
     <div className="notes-doc">
-      {renderBlocks(doc.content, { ...ctx, figureNames }, index)}
+      {renderBlocks(
+        doc.content,
+        { ...ctx, figureNames, figureAnchors, figureOwners: figureOwners(doc.content) },
+        index,
+      )}
       {footnotes.length > 0 && (
         <section
           id="footnotes"
@@ -467,25 +534,25 @@ export function NotesRenderer({
           <p className="eyebrow">Footnotes</p>
           <ol className="flex flex-col gap-[3px] text-body-sm text-fg-2">
             {footnotes.map((f, i) => (
-              <li key={f.id} id={`fn-${f.id}`}>
+              <li key={f.id} id={`fn-${f.id}`} className="scroll-mt-16">
                 <strong className="font-semibold">{i + 1}. </strong>
                 {f.text}
                 {f.page ? (
                   <>
                     {" ("}
                     {ctx.pageHref ? (
-                      <Link href={ctx.pageHref(f.page)} className="text-link underline underline-offset-2">
+                      <Link href={ctx.pageHref(f.page)} className={refLink}>
                         p. {f.page}
                       </Link>
                     ) : (
-                      <span className="text-link underline underline-offset-2">p. {f.page}</span>
+                      `p. ${f.page}`
                     )}
                     {")."}
                   </>
                 ) : null}{" "}
-                <a href={`#fnref-${f.id}`} aria-label="Back to text" className="text-link no-underline">
+                <NotesAnchor target={`fnref-${f.id}`} aria-label="Back to text" className="text-link no-underline">
                   ↩
-                </a>
+                </NotesAnchor>
               </li>
             ))}
           </ol>

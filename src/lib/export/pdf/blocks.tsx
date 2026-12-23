@@ -1,4 +1,5 @@
 import { Image as PdfImage, Polyline, Svg, Text, View } from "@react-pdf/renderer";
+import { ownedFigureIds } from "@/lib/figures/link";
 import type { ReactNode } from "react";
 import { blockText, inlineText } from "@/lib/notes/derive";
 import { isEmptyParagraph } from "@/lib/notes/normalize";
@@ -316,7 +317,7 @@ function Figure({ node, ctx }: { node: FigureNode; ctx: PdfContext }) {
 
 function Finding({ node, ctx, scale }: BlockProps<FindingNode>) {
   const title = node.attrs.title.trim();
-  const figures = node.attrs.figureIds
+  const figures = ownedFigureIds(node, ctx.figureOwners)
     .map((id) => ctx.figures.get(id)?.label)
     .filter((label): label is string => Boolean(label));
   return (

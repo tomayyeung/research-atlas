@@ -3,6 +3,8 @@ import type { ExportFigure } from "../types";
 /** What blocks need besides their own node while rendering the PDF. */
 export type PdfContext = {
   figures: Map<string, ExportFigure>;
+  /** Figure id → the finding that owns it (a figure listed under two findings shows under the first). */
+  figureOwners: Map<string, string>;
   /** Footnote id → its number (document order). */
   footnotes: Map<string, number>;
   /** Heading ids in the document: `#id` links to them become links inside the PDF. */

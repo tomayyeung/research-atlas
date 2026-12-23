@@ -20,6 +20,8 @@ export type BlockAction = {
   keywords: string[];
   /** Tiptap key notation ("Mod-Alt-2"); format for display with `formatShortcut`. */
   shortcut?: string;
+  /** Markdown typed on an empty line that makes this block ("---"), shown when it has no `shortcut`. */
+  typed?: string;
   /** When set the block can't be used yet; show it disabled with this text as the tooltip. */
   disabledReason?: string;
   /** Why the block can't be used with this paper's data right now, or null (see `availableBlocks`). */
@@ -110,6 +112,7 @@ export const BLOCKS: BlockAction[] = [
     description: "A 3 × 3 table with a header row.",
     icon: "table",
     keywords: ["grid", "rows", "columns", "data"],
+    shortcut: "Mod-Alt-G",
     run: (editor) =>
       editor
         .chain()
@@ -136,6 +139,7 @@ export const BLOCKS: BlockAction[] = [
     description: "Upload an image or pick one of this paper’s figures.",
     icon: "image",
     keywords: ["figure", "picture", "photo", "upload"],
+    shortcut: "Mod-Alt-Y",
     run: (editor) => editor.chain().focus().insertFigure().run(),
     isActive: (editor) => editor.isActive("figure"),
   },
@@ -145,6 +149,7 @@ export const BLOCKS: BlockAction[] = [
     description: "A horizontal line between parts of the notes.",
     icon: "divider",
     keywords: ["horizontal rule", "hr", "separator", "line", "---"],
+    typed: "---",
     // Not setHorizontalRule: that moves the caret into whatever textblock follows (possibly the
     // next section's heading). Continue in a paragraph below the divider instead.
     run: (editor) =>
@@ -170,6 +175,7 @@ export const BLOCKS: BlockAction[] = [
     description: "A numbered note, listed at the end of the notes.",
     icon: "footnote",
     keywords: ["note", "reference", "aside"],
+    shortcut: "Mod-Alt-O",
     run: (editor) => editor.chain().focus().insertFootnote().run(),
   },
   {
@@ -178,6 +184,7 @@ export const BLOCKS: BlockAction[] = [
     description: "A key finding (F1, F2 …) that you can link figures to.",
     icon: "flask",
     keywords: ["key finding", "result", "conclusion"],
+    shortcut: "Mod-Alt-F",
     run: (editor) => editor.chain().focus().insertFinding().run(),
     isActive: (editor) => editor.isActive("finding"),
   },
@@ -185,8 +192,9 @@ export const BLOCKS: BlockAction[] = [
     id: "pageChip",
     title: "Page citation",
     description: "Cite a page of the PDF, like “p. 4”.",
-    icon: "cite",
+    icon: "file",
     keywords: ["cite page", "page", "reference", "p."],
+    shortcut: "Mod-Alt-S",
     // Ask for the page first (the chrome's page prompt); the chip is only inserted on confirm.
     run: (editor) => {
       const prompt = editor.storage.chrome?.openPagePrompt;
@@ -200,6 +208,7 @@ export const BLOCKS: BlockAction[] = [
     description: "Quote a passage you highlighted in the PDF.",
     icon: "cite",
     keywords: ["highlight", "excerpt", "pdf"],
+    shortcut: "Mod-Alt-Q",
     unavailable: (ctx) => quotePickerUnavailable(ctx),
     // Pick one of the saved highlights at the caret (the chrome's quote picker).
     run: (editor) => editor.storage.chrome?.openQuotePicker?.(),

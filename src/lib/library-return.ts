@@ -22,3 +22,16 @@ export function readLibrarySearch(): string {
     return "";
   }
 }
+
+/**
+ * The Library to return to after deleting a paper: the remembered filters, without the deleted
+ * paper as the selection (which is also dropped from what is remembered).
+ */
+export function libraryHrefWithout(paperId: string): string {
+  const params = new URLSearchParams(readLibrarySearch());
+  if (params.get("paper") === paperId) {
+    params.delete("paper");
+    rememberLibrarySearch(params.size ? `?${params}` : "");
+  }
+  return params.size ? `/library?${params}` : "/library";
+}

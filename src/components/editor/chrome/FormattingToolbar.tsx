@@ -19,7 +19,7 @@ import { useEditorData, type EditorFigure } from "../EditorDataContext";
 import { FigurePicker } from "../nodes/FigurePicker";
 import { QuotePicker } from "./QuotePicker";
 import { highlightQuote, insertHighlightQuote, quotePickerUnavailable } from "./quotes";
-import { SHORTCUTS } from "./shortcuts";
+import { SHORTCUTS, useIsApple, withShortcut } from "./shortcuts";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { selectionTableHasHeader, TableMenuItems } from "./TableControls";
 import { compactTextClass, Glyph, toolClass, ToolButton, ToolSeparator } from "./ToolButton";
@@ -31,6 +31,9 @@ const STYLES = [
 ] as const;
 
 const COMMENTS_LATER = "Comments arrive in a later milestone";
+
+/** A block's key shortcut, from the catalog (so the tooltips match the keys and the `/` menu). */
+const blockKey = (id: string) => getBlock(id)?.shortcut;
 
 function toolbarState(editor: Editor) {
   return {
@@ -54,6 +57,7 @@ function toolbarState(editor: Editor) {
     blockquote: editor.isActive("blockquote"),
     table: editor.isActive("table"),
     codeBlock: editor.isActive("codeBlock"),
+    finding: editor.isActive("finding"),
   };
 }
 
@@ -83,7 +87,8 @@ export function FormattingToolbar({
       className="flex h-[39px] shrink-0 items-center gap-0.5 border-b border-line bg-surface px-3"
     >
       {/* The formatting tools scroll (only if the window is very narrow); the view toggle and
-          help stay pinned on the right. Labels turn icon-only below 1400px (see `compact`). */}
+          help stay pinned on the right. Labels turn icon-only on narrower windows (see `compact`),
+          so everything fits from 1024px up. */}
       <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto">
         <ToolButton
           icon="undo"
@@ -154,7 +159,7 @@ export function FormattingToolbar({
         <ToolButton
           icon="link"
           text="Link"
-          compact="wide"
+          compact="wider"
           label="Link"
           shortcut={SHORTCUTS.link}
           active={state.link}
@@ -165,7 +170,7 @@ export function FormattingToolbar({
         <ToolButton
           icon="list"
           label="Bulleted list"
-          shortcut="Mod-Shift-8"
+          shortcut={blockKey("bulletList")}
           active={state.bulletList}
           disabled={off}
           onClick={block("bulletList")}
@@ -173,7 +178,7 @@ export function FormattingToolbar({
         <ToolButton
           icon="list-ordered"
           label="Numbered list"
-          shortcut="Mod-Shift-7"
+          shortcut={blockKey("orderedList")}
           active={state.orderedList}
           disabled={off}
           onClick={block("orderedList")}
@@ -181,7 +186,7 @@ export function FormattingToolbar({
         <ToolButton
           icon="task"
           label="Checklist"
-          shortcut="Mod-Shift-9"
+          shortcut={blockKey("taskList")}
           active={state.taskList}
           disabled={off}
           onClick={block("taskList")}
@@ -192,7 +197,7 @@ export function FormattingToolbar({
           text="Quote"
           compact="wide"
           label="Quote"
-          shortcut="Mod-Shift-B"
+          shortcut={blockKey("blockquote")}
           active={state.blockquote}
           disabled={off}
           onClick={block("blockquote")}
@@ -200,14 +205,28 @@ export function FormattingToolbar({
         {state.table && !off ? (
           <TableTool editor={editor} />
         ) : (
-          <ToolButton icon="table" text="Table" compact="wide" label="Table" disabled={off} onClick={block("table")} />
+          <ToolButton
+            icon="table"
+            text="Table"
+            compact="wide"
+            label="Table"
+            shortcut={blockKey("table")}
+            disabled={off}
+            onClick={block("table")}
+          />
         )}
         <ImageTool editor={editor} disabled={off} />
-        <ToolButton icon="divider" label="Divider" disabled={off} onClick={block("divider")} />
+        <ToolButton
+          icon="divider"
+          label="Divider"
+          typed={getBlock("divider")?.typed}
+          disabled={off}
+          onClick={block("divider")}
+        />
         <ToolButton
           icon="code-block"
           label="Code block"
-          shortcut="Mod-Alt-C"
+          shortcut={blockKey("codeBlock")}
           active={state.codeBlock}
           disabled={off}
           onClick={block("codeBlock")}
@@ -218,17 +237,37 @@ export function FormattingToolbar({
           text="Footnote"
           compact="wide"
           label="Footnote"
+          shortcut={blockKey("footnote")}
           disabled={off}
           onClick={block("footnote")}
         />
+        <ToolButton
+          icon="flask"
+          text="Finding"
+          compact="wide"
+          label="Finding"
+          shortcut={blockKey("finding")}
+          active={state.finding}
+          disabled={off}
+          onClick={block("finding")}
+        />
         <QuoteTool editor={editor} disabled={off} />
-        <ToolButton icon="message" text="Comment" compact="wide" label="Comment" unavailable={COMMENTS_LATER} />
+        <ToolButton
+          icon="file"
+          text="Cite page"
+          compact="wide"
+          label="Cite page"
+          shortcut={blockKey("pageChip")}
+          disabled={off}
+          onClick={block("pageChip")}
+        />
+        <ToolButton icon="message" text="Comment" compact="wider" label="Comment" unavailable={COMMENTS_LATER} />
       </div>
       <div className="w-4 shrink-0" />
       <ToolButton
         icon="markdown"
         text="Markdown view"
-        compact="narrow"
+        compact="pinned"
         label="Markdown view"
         active={mode === "markdown"}
         disabled={mode === "preview"}
@@ -291,6 +330,7 @@ function StyleMenu({ editor, value, disabled }: { editor: Editor; value: string;
 
 /** Image: upload a new figure or pick one of the paper's figures, then insert it. */
 function ImageTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
+  const apple = useIsApple();
   const [open, setOpen] = useState(false);
   const insert = (figure: EditorFigure) => {
     editor
@@ -306,7 +346,7 @@ function ImageTool({ editor, disabled }: { editor: Editor; disabled: boolean }) 
         <Toolbar.Button
           type="button"
           disabled={disabled}
-          title="Image: upload one or pick one of this paper’s figures"
+          title={withShortcut("Image: upload one or pick one of this paper’s figures", blockKey("image"), apple)}
           className={toolClass(open)}
         >
           <Icon name="image" size={16} />
@@ -331,6 +371,7 @@ function ImageTool({ editor, disabled }: { editor: Editor; disabled: boolean }) 
 /** Quote from paper: pick one of the saved highlights and insert it as a quote. */
 function QuoteTool({ editor, disabled }: { editor: Editor; disabled: boolean }) {
   const data = useEditorData();
+  const apple = useIsApple();
   const [open, setOpen] = useState(false);
   const unavailable = quotePickerUnavailable(data);
   if (unavailable) {
@@ -350,7 +391,7 @@ function QuoteTool({ editor, disabled }: { editor: Editor; disabled: boolean }) 
         <Toolbar.Button
           type="button"
           disabled={disabled}
-          title="Quote from paper: insert one of your saved highlights"
+          title={withShortcut("Quote from paper: insert one of your saved highlights", blockKey("paperQuote"), apple)}
           className={toolClass(open)}
         >
           <Icon name="cite" size={16} />

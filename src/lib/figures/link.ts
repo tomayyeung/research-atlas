@@ -1,3 +1,4 @@
+import { eachBlock } from "@/lib/notes/derive";
 import type { BlockNode, FindingNode, NotesDoc } from "@/lib/notes/schema";
 
 /**
@@ -57,4 +58,23 @@ export function setFigureFinding(
   const content = doc.content.map(rewrite);
   // A figure that's already on the target finding (and no other) is a no-op.
   return { doc: changed ? { ...doc, content } : doc, changed, found };
+}
+
+/**
+ * Which finding each figure belongs to: the first Finding block (document order, any depth) that
+ * lists it, the same rule save_note uses for figures.finding_id. Older notes can list a figure
+ * under two findings; renderers show it only under its owner so every view agrees.
+ */
+export function figureOwners(blocks: BlockNode[]): Map<string, string> {
+  const owners = new Map<string, string>();
+  eachBlock(blocks, (node) => {
+    if (node.type !== "finding") return;
+    for (const id of node.attrs.figureIds ?? []) if (!owners.has(id)) owners.set(id, node.attrs.id);
+  });
+  return owners;
+}
+
+/** The figures a finding shows: its own list, without duplicates or figures owned by an earlier finding. */
+export function ownedFigureIds(node: FindingNode, owners: Map<string, string>): string[] {
+  return [...new Set(node.attrs.figureIds ?? [])].filter((id) => (owners.get(id) ?? node.attrs.id) === node.attrs.id);
 }

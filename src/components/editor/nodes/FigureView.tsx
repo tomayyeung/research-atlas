@@ -9,7 +9,8 @@ import {
   Menu,
   MenuContent,
   MenuHeader,
-  MenuCheckboxItem,
+  MenuRadioGroup,
+  MenuRadioItem,
   MenuTrigger,
   Popover,
   PopoverContent,
@@ -19,7 +20,7 @@ import { clampText, MAX_CAPTION } from "@/lib/notes/limits";
 import type { FigureWidth } from "@/lib/notes/schema";
 import { useEditorData, type EditorFigure } from "../EditorDataContext";
 import type { FigureAttrs } from "../extensions/figure";
-import { listFindings } from "../extensions/finding";
+import { findingOfFigure, listFindings } from "../extensions/finding";
 import { FigurePicker } from "./FigurePicker";
 import { PageField } from "./PageField";
 import { useDraft } from "./useDraft";
@@ -32,6 +33,9 @@ const WIDTHS: { value: FigureWidth; label: string }[] = [
   { value: "wide", label: "Wide" },
   { value: "half", label: "Half" },
 ];
+
+/** "Link to finding" menu value for no finding (finding ids start with "fnd_"). */
+const NOT_LINKED = "none";
 
 const toolButton =
   "inline-flex h-6 items-center gap-1 px-1.5 text-label text-fg-2 hover:bg-subtle hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:bg-selected aria-pressed:text-fg";
@@ -47,11 +51,15 @@ export function FigureView({ node, editor, getPos, updateAttributes, deleteNode,
   const figure = attrs.figureId ? figures.find((f) => f.id === attrs.figureId) : undefined;
   const focusToken = usePendingEdit(editor, attrs.id);
   const [replaceOpen, setReplaceOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const captionRef = useRef<HTMLInputElement>(null);
   const [caption, setCaption] = useDraft(attrs.caption, (next) =>
     updateAttributes({ caption: clampText(next, MAX_CAPTION) }),
   );
   const findings = useEditorState({ editor, selector: ({ editor }) => listFindings(editor.state.doc) });
+  // One finding per figure (figures.finding_id); an older doc listing it twice shows the first.
+  const linked = attrs.figureId ? findingOfFigure(findings, attrs.figureId) : null;
+  const choices = findings.filter((finding) => finding.id);
 
   const pick = (picked: EditorFigure) => {
     updateAttributes(figureNodeAttrs(picked, attrs));
@@ -120,7 +128,8 @@ export function FigureView({ node, editor, getPos, updateAttributes, deleteNode,
           "absolute top-2 flex items-center gap-0.5 border border-line-strong bg-surface p-0.5 font-sans whitespace-nowrap shadow-popover",
           attrs.width === "half" ? "left-2" : "right-2",
           "opacity-0 group-focus-within/figure:opacity-100 group-hover/figure:opacity-100",
-          (selected || replaceOpen) && "opacity-100",
+          // Keep the toolbar (and so the open menu's trigger) visible while one of its menus is open.
+          (selected || replaceOpen || linkOpen) && "opacity-100",
         )}
       >
         <div role="group" aria-label="Width" className="flex">
@@ -137,38 +146,45 @@ export function FigureView({ node, editor, getPos, updateAttributes, deleteNode,
           ))}
         </div>
         <span className="mx-0.5 h-4 w-px bg-line" aria-hidden />
-        <Menu>
+        <Menu open={linkOpen} onOpenChange={setLinkOpen}>
           <MenuTrigger asChild>
             <button
               type="button"
               className={toolButton}
-              disabled={!attrs.figureId || findings.length === 0}
+              disabled={!attrs.figureId || choices.length === 0}
               title={
                 !attrs.figureId
                   ? "Choose an image first"
-                  : findings.length === 0
+                  : choices.length === 0
                     ? "Add a finding to the notes first"
-                    : "Link this figure to findings"
+                    : linked
+                      ? `Linked to ${linked.label}: change or remove the link`
+                      : "Link this figure to a finding"
               }
             >
               <Icon name="link" size={14} />
-              Link to finding
+              {linked ? `Linked to ${linked.label}` : "Link to finding"}
               <Icon name="chevron-down" size={12} />
             </button>
           </MenuTrigger>
           <MenuContent aria-label="Link to finding" align="end" className="w-[280px]">
             <MenuHeader>Link to finding</MenuHeader>
-            {findings.map((finding) => (
-              <MenuCheckboxItem
-                key={finding.id}
-                title={`${finding.label}${finding.title ? ` · ${finding.title}` : ""}`}
-                checked={Boolean(attrs.figureId && finding.figureIds.includes(attrs.figureId))}
-                onSelect={(event) => {
-                  event.preventDefault();
-                  if (attrs.figureId) editor.commands.toggleFindingFigure(finding.id, attrs.figureId);
-                }}
-              />
-            ))}
+            <MenuRadioGroup
+              value={linked?.id ?? NOT_LINKED}
+              onValueChange={(value) => {
+                if (attrs.figureId)
+                  editor.commands.setFigureFinding(attrs.figureId, value === NOT_LINKED ? null : value);
+              }}
+            >
+              <MenuRadioItem value={NOT_LINKED} title="Not linked" />
+              {choices.map((finding) => (
+                <MenuRadioItem
+                  key={finding.id}
+                  value={finding.id}
+                  title={`${finding.label}${finding.title ? ` · ${finding.title}` : ""}`}
+                />
+              ))}
+            </MenuRadioGroup>
           </MenuContent>
         </Menu>
         {attrs.figureId && (

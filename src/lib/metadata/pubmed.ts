@@ -1,4 +1,5 @@
 import type { Author } from "@/lib/format";
+import { formatPii } from "./identify";
 import { cleanText, dateFromParts, nullable, type PaperMetadata } from "./types";
 
 const MONTHS: Record<string, number> = {
@@ -74,12 +75,21 @@ export function parsePubmedSummary(summary: PubmedSummary): PaperMetadata {
   };
 }
 
-export async function fetchPubmed(pmid: string): Promise<PaperMetadata | null> {
-  const url = new URL("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi");
-  url.searchParams.set("db", "pubmed");
-  url.searchParams.set("id", pmid);
-  url.searchParams.set("retmode", "json");
+/** NCBI asks API clients to name themselves; the contact email is sent only when configured. */
+function ncbiUrl(base: string, params: Record<string, string>, contactEmail?: string): URL {
+  const url = new URL(base);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   url.searchParams.set("tool", "research-atlas");
+  if (contactEmail) url.searchParams.set("email", contactEmail);
+  return url;
+}
+
+export async function fetchPubmed(pmid: string, contactEmail?: string): Promise<PaperMetadata | null> {
+  const url = ncbiUrl(
+    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
+    { db: "pubmed", id: pmid, retmode: "json" },
+    contactEmail,
+  );
 
   const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(`PubMed responded ${res.status}`);
@@ -87,4 +97,68 @@ export async function fetchPubmed(pmid: string): Promise<PaperMetadata | null> {
   const record = body.result?.[pmid];
   if (!record || record.error) return null;
   return parsePubmedSummary(record);
+}
+
+/** The PMID from an esearch (JSON) response, only when exactly one record matched. */
+export function parseEsearchPmid(body: unknown): string | null {
+  const result = (body as { esearchresult?: { count?: string; idlist?: unknown[] } } | null)?.esearchresult;
+  const ids = result?.idlist ?? [];
+  if (Number(result?.count ?? ids.length) !== 1 || ids.length !== 1) return null;
+  const id = String(ids[0]);
+  return /^\d{1,9}$/.test(id) ? id : null;
+}
+
+/** The one PubMed record an esearch term matches (null for none or several). Short timeout. */
+async function searchPmid(term: string, contactEmail?: string): Promise<string | null> {
+  const url = ncbiUrl(
+    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+    { db: "pubmed", term, retmode: "json", retmax: "2" },
+    contactEmail,
+  );
+  const res = await fetch(url, { signal: AbortSignal.timeout(4_000) });
+  if (!res.ok) throw new Error(`PubMed search responded ${res.status}`);
+  return parseEsearchPmid(await res.json());
+}
+
+/**
+ * Find the PubMed record for a DOI (Crossref and arXiv don't carry PMIDs). Short timeout: this
+ * only adds a detail to an otherwise complete record.
+ */
+export function searchPmidByDoi(doi: string, contactEmail?: string): Promise<string | null> {
+  return searchPmid(`"${doi.replace(/"/g, "")}"[doi]`, contactEmail);
+}
+
+/** Find the PubMed record for an Elsevier PII; PubMed matches it only in its printed form. */
+export function searchPmidByPii(pii: string, contactEmail?: string): Promise<string | null> {
+  return searchPmid(`"${formatPii(pii)}"[aid]`, contactEmail);
+}
+
+export type PmcIds = { pmid: string | null; doi: string | null };
+
+/** The PMID and DOI from a PMC ID Converter (JSON) response, or null when the ID is unknown. */
+export function parseIdconv(body: unknown, pmcid: string): PmcIds | null {
+  const records =
+    (body as { records?: { pmcid?: string; pmid?: string | number; doi?: string; status?: string }[] } | null)
+      ?.records ?? [];
+  const record = records.find((r) => r.pmcid?.toUpperCase() === pmcid.toUpperCase()) ?? records[0];
+  if (!record || record.status === "error") return null;
+  const pmid = record.pmid === undefined || record.pmid === null ? null : String(record.pmid);
+  const ids = {
+    pmid: pmid && /^\d{1,9}$/.test(pmid) ? pmid : null,
+    doi: record.doi ? record.doi.toLowerCase() : null,
+  };
+  return ids.pmid || ids.doi ? ids : null;
+}
+
+/** Resolve a PubMed Central ID ("PMC7759461") to its PMID and DOI with the PMC ID Converter. */
+export async function convertPmcid(pmcid: string, contactEmail?: string): Promise<PmcIds | null> {
+  const url = ncbiUrl(
+    "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/",
+    { ids: pmcid, format: "json" },
+    contactEmail,
+  );
+  const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`PMC ID Converter responded ${res.status}`);
+  return parseIdconv(await res.json(), pmcid);
 }

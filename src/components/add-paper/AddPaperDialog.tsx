@@ -6,6 +6,7 @@ import { createPaper, lookupPaperMetadata, type NewPaperInput } from "@/app/acti
 import { lookupOpenAccessPdf } from "@/app/actions/pdf";
 import { Icon } from "@/components/icons/Icon";
 import { formatFileSize } from "@/components/paper/fileSize";
+import { IdentifierSection, PaperDetailsFields } from "@/components/paper/PaperDetailsFields";
 import { PdfDropZone, ProgressBar } from "@/components/paper/pdfUpload";
 import {
   attachOpenAccess as fetchOpenAccessPdf,
@@ -16,47 +17,45 @@ import {
 import { TagPicker, type PickedTag } from "@/components/tags/TagPicker";
 import { CheckboxMark } from "@/components/ui/bits";
 import { Button } from "@/components/ui/Button";
-import { Field, FormSection, inputClass, textareaClass } from "@/components/ui/form";
+import { FormSection } from "@/components/ui/form";
 import { Dialog, DialogContent } from "@/components/ui/overlays";
 import { useToast } from "@/components/ui/toast";
-import { authorsToText, textToAuthors } from "@/lib/authors-text";
-import type { PaperMetadata } from "@/lib/metadata/types";
+import {
+  detailsToForm,
+  EMPTY_DETAILS,
+  filledNote,
+  formToDetails,
+  LOOKUP_UNREACHABLE,
+  lookupFallbackUrl,
+  PARTIAL_NOTE,
+  type DetailsForm,
+  type LookupNote,
+} from "@/lib/paper-details";
+import { identifierText } from "@/lib/pdf/identify-pdf";
+import type { Author } from "@/lib/format";
 import type { OpenAccessLookup } from "@/lib/pdf/open-access";
+import { readPdfIdentity, type PdfIdentityRead } from "./readPdfIdentity";
 
 /**
  * Add paper (brief §6.3). No mockup exists yet; built from the design system and flagged for
  * review. A chosen PDF is uploaded once the paper exists; without one, an open-access copy found
  * via arXiv or Unpaywall can be attached instead. A PDF problem never loses the new paper: it is
  * reported as a warning and the paper still opens.
+ *
+ * Choosing a PDF while the Identifier box is empty reads it in the background for a DOI or arXiv ID
+ * (readPdfIdentity): one found goes into the box and is fetched; otherwise a real-looking PDF title
+ * prefills Title. Typing an identifier or changing the file cancels the read.
  */
 
-type Form = {
-  title: string;
-  authorsText: string;
-  journal: string;
-  volume: string;
-  issue: string;
-  pages: string;
-  publishedOn: string;
-  doi: string;
-  pmid: string;
-  arxivId: string;
-  sourceUrl: string;
-};
-
-const EMPTY: Form = {
-  title: "",
-  authorsText: "",
-  journal: "",
-  volume: "",
-  issue: "",
-  pages: "",
-  publishedOn: "",
-  doi: "",
-  pmid: "",
-  arxivId: "",
-  sourceUrl: "",
-};
+/** Reading a chosen PDF for its identifier (shown under the Identifier box). */
+type PdfScan =
+  | { status: "reading" }
+  /**
+   * fetched: false when details typed by hand were kept (fetching would replace them). titleFilled:
+   * the lookup failed and Title was filled from the PDF instead.
+   */
+  | { status: "found"; kind: "doi" | "arxiv"; value: string; fetched: boolean; titleFilled: boolean }
+  | { status: "none"; titleFilled: boolean };
 
 /** What happens after Add paper is pressed (the dialog can't be closed meanwhile). */
 type SavePhase =
@@ -78,34 +77,12 @@ function phaseLabel(phase: SavePhase | null): string {
 const MAX_COVER_BYTES = 25 * 1024 * 1024;
 const COVER_TYPES = ["image/png", "image/jpeg", "image/webp", "image/tiff"];
 
-function metadataToForm(m: PaperMetadata, fallbackUrl: string): Form {
-  const date =
-    m.publishedOn && m.publishedPrecision === "year"
-      ? m.publishedOn.slice(0, 4)
-      : m.publishedOn && m.publishedPrecision === "month"
-        ? m.publishedOn.slice(0, 7)
-        : (m.publishedOn ?? "");
-  return {
-    title: m.title,
-    authorsText: authorsToText(m.authors),
-    journal: m.journal ?? "",
-    volume: m.volume ?? "",
-    issue: m.issue ?? "",
-    pages: m.pages ?? "",
-    publishedOn: date,
-    doi: m.doi ?? "",
-    pmid: m.pmid ?? "",
-    arxivId: m.arxivId ?? "",
-    sourceUrl: m.sourceUrl ?? fallbackUrl,
-  };
-}
-
 export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
   const toast = useToast();
   const [identifier, setIdentifier] = useState("");
-  const [form, setForm] = useState<Form>(EMPTY);
-  const [lookup, setLookup] = useState<{ tone: "ok" | "error"; message: string } | null>(null);
+  const [form, setForm] = useState<DetailsForm>(EMPTY_DETAILS);
+  const [lookup, setLookup] = useState<LookupNote | null>(null);
   const [looking, startLookup] = useTransition();
   const [saving, startSave] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +99,20 @@ export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [attachOpenAccess, setAttachOpenAccess] = useState(true);
   const [phase, setPhase] = useState<SavePhase | null>(null);
   const lookupRun = useRef(0);
+  const [pdfScan, setPdfScan] = useState<PdfScan | null>(null);
+  const scanRef = useRef<PdfIdentityRead | null>(null);
+  /** The identifier put in the box from a PDF, so choosing another PDF may replace it. */
+  const pdfIdentifier = useRef<string | null>(null);
+  /** Edits to the details by hand: a fetch started by a PDF doesn't overwrite them. */
+  const handEdits = useRef(0);
+  /** Authors from fetched records, so a group name like "ENCODE Project Consortium" isn't re-read as a person. */
+  const knownAuthors = useRef<Author[]>([]);
+  const formRef = useRef(form);
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
+  // Stop reading a PDF when the dialog closes or unmounts.
+  useEffect(() => () => scanRef.current?.cancel(), [open]);
 
   // Leaving the page mid-upload would leave the paper without its PDF; ask first.
   const transferring = phase?.step === "uploading" || phase?.step === "processing" || phase?.step === "downloading";
@@ -146,23 +137,44 @@ export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     setCoverPreview(previewRef.current);
   }
 
-  const set = (key: keyof Form) => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key: keyof DetailsForm, value: string) => {
+    handEdits.current++;
+    setForm((f) => ({ ...f, [key]: value }));
+  };
 
-  function fetchMetadata() {
-    const value = identifier.trim();
+  /**
+   * Fill the details from an identifier. `fromPdf`: the fetch was started by reading a PDF; its own
+   * title is used if the lookup fails, and details typed while the lookup ran are kept.
+   */
+  function fetchMetadata(input = identifier, fromPdf?: { title: string | null }) {
+    const value = input.trim();
     if (!value) return;
     setLookup(null);
+    const editsAtStart = handEdits.current;
     startLookup(async () => {
-      const result = await lookupPaperMetadata(value);
-      if (result.ok) {
-        setForm(metadataToForm(result.metadata, /^https?:/i.test(value) ? value : ""));
-        const source = { crossref: "Crossref", pubmed: "PubMed", arxiv: "arXiv" }[result.source];
-        setLookup({ tone: "ok", message: `Details filled from ${source}. Check them before saving.` });
+      const result = await lookupPaperMetadata(value).catch(() => LOOKUP_UNREACHABLE);
+      if (result.ok && fromPdf && handEdits.current !== editsAtStart) {
+        // Details were typed while it ran: keep them, and say how to use the fetched ones instead.
+        setPdfScan((s) => (s?.status === "found" ? { ...s, fetched: false } : s));
+      } else if (result.ok) {
+        knownAuthors.current = [...result.metadata.authors, ...knownAuthors.current];
+        setForm(detailsToForm(result.metadata, lookupFallbackUrl(value)));
+        setLookup(filledNote(result.source));
         void findOpenAccess(result.metadata.doi, result.metadata.arxivId);
+      } else if (result.partial?.title.trim() && handEdits.current === editsAtStart) {
+        // No bibliographic record, but the article page carried its own citation details.
+        knownAuthors.current = [...result.partial.authors, ...knownAuthors.current];
+        setForm(detailsToForm(result.partial, lookupFallbackUrl(value)));
+        setLookup(PARTIAL_NOTE);
       } else {
         if (result.identifier?.kind === "url") setForm((f) => ({ ...f, sourceUrl: result.identifier!.value }));
         setLookup({ tone: "error", message: result.error });
+        // An identifier read from a PDF that the lookup doesn't know: the PDF's own title still helps.
+        const pdfTitle = fromPdf?.title;
+        if (pdfTitle && !formRef.current.title.trim()) {
+          setForm((f) => (f.title.trim() ? f : { ...f, title: pdfTitle }));
+          setPdfScan((s) => (s?.status === "found" ? { ...s, titleFilled: true } : s));
+        }
       }
     });
   }
@@ -187,10 +199,63 @@ export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     setAttachOpenAccess(true);
   }
 
+  function cancelScan() {
+    scanRef.current?.cancel();
+    scanRef.current = null;
+  }
+
+  function changeIdentifier(value: string) {
+    setIdentifier(value);
+    // Typing an identifier wins over reading the PDF.
+    cancelScan();
+    pdfIdentifier.current = null;
+    setPdfScan(null);
+  }
+
   function choosePdf(file: File) {
     const invalid = checkPdfFile(file);
     setPdfError(invalid);
-    if (!invalid) setPdf(file);
+    if (invalid) return;
+    setPdf(file);
+    cancelScan();
+    setPdfScan(null);
+    const current = identifier.trim();
+    if (!current || current === pdfIdentifier.current) scanPdf(file);
+  }
+
+  function removePdf() {
+    setPdf(null);
+    cancelScan();
+    setPdfScan(null);
+  }
+
+  /** Read the PDF in the background for a DOI or arXiv ID (or a usable title). Silent on failure. */
+  function scanPdf(file: File) {
+    const scan = readPdfIdentity(file);
+    scanRef.current = scan;
+    setPdfScan({ status: "reading" });
+    void scan.promise.then((identity) => {
+      if (scanRef.current !== scan) return;
+      scanRef.current = null;
+      if (!identity) {
+        setPdfScan(null);
+        return;
+      }
+      const { identifier: found, title } = identity;
+      if (!found) {
+        const titleFilled = !!title && !formRef.current.title.trim();
+        if (title && titleFilled) setForm((f) => (f.title.trim() ? f : { ...f, title }));
+        setPdfScan({ status: "none", titleFilled });
+        return;
+      }
+      const text = identifierText(found);
+      setIdentifier(text);
+      pdfIdentifier.current = text;
+      // Fetching replaces every detail: don't, if some were typed by hand.
+      const fetched = !(handEdits.current > 0 && Object.values(formRef.current).some((v) => v.trim()));
+      setPdfScan({ status: "found", kind: found.kind, value: found.value, fetched, titleFilled: false });
+      if (fetched) fetchMetadata(text, { title });
+    });
   }
 
   function chooseCover(file: File | undefined) {
@@ -221,23 +286,17 @@ export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       return;
     }
     const paper: NewPaperInput = {
-      title: form.title,
-      authors: textToAuthors(form.authorsText),
-      journal: form.journal,
-      volume: form.volume,
-      issue: form.issue,
-      pages: form.pages,
-      publishedOn: form.publishedOn,
-      doi: form.doi,
-      pmid: form.pmid,
-      arxivId: form.arxivId,
-      sourceUrl: form.sourceUrl,
+      ...formToDetails(form, knownAuthors.current),
       tags: tags.map(({ name, typeId }) => ({ name, typeId })),
     };
     const data = new FormData();
     data.set("paper", JSON.stringify(paper));
     if (cover) data.set("cover", cover);
 
+    if (scanRef.current) {
+      cancelScan();
+      setPdfScan(null);
+    }
     const openAccessPdf =
       !pdf && attachOpenAccess && openAccess.status === "done" && openAccess.lookup.found
         ? openAccess.lookup.pdf
@@ -315,112 +374,18 @@ export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </p>
           )}
 
-          <FormSection title="Identifier" aside="DOI, PubMed ID, arXiv ID or article URL">
-            <div className="flex gap-1.5">
-              <input
-                aria-label="Identifier"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    fetchMetadata();
-                  }
-                }}
-                placeholder="e.g. 10.1016/j.cell.2023.04.112, 37301234 or arXiv:2401.01234"
-                className={`${inputClass} font-mono text-mono`}
-                autoFocus
-              />
-              <Button icon="refresh" onClick={fetchMetadata} disabled={looking || !identifier.trim()}>
-                {looking ? "Fetching…" : "Fetch metadata"}
-              </Button>
-            </div>
-            {lookup && (
-              <p
-                role="status"
-                className={`flex items-start gap-1.5 text-body-sm ${lookup.tone === "ok" ? "text-ok" : "text-error"}`}
-              >
-                <Icon name={lookup.tone === "ok" ? "check" : "x"} size={14} className="mt-px" />
-                {lookup.message}
-              </p>
-            )}
-          </FormSection>
+          <IdentifierSection
+            value={identifier}
+            onChange={changeIdentifier}
+            onFetch={() => fetchMetadata()}
+            looking={looking}
+            note={lookup}
+            autoFocus
+          >
+            {pdfScan && <PdfScanNote scan={pdfScan} />}
+          </IdentifierSection>
 
-          <FormSection title="Details">
-            <Field label="Title" htmlFor="ap-title">
-              <textarea
-                id="ap-title"
-                rows={2}
-                value={form.title}
-                onChange={set("title")}
-                className={textareaClass}
-                required
-              />
-            </Field>
-            <Field label="Authors" htmlFor="ap-authors" hint="One per line, as Family, Given.">
-              <textarea
-                id="ap-authors"
-                rows={3}
-                value={form.authorsText}
-                onChange={set("authorsText")}
-                placeholder={"Lee, Jae-min\nOkafor, Ngozi"}
-                className={textareaClass}
-              />
-            </Field>
-            <div className="grid grid-cols-6 gap-3">
-              <Field label="Journal" htmlFor="ap-journal" className="col-span-3">
-                <input id="ap-journal" value={form.journal} onChange={set("journal")} className={inputClass} />
-              </Field>
-              <Field label="Volume" htmlFor="ap-volume">
-                <input id="ap-volume" value={form.volume} onChange={set("volume")} className={inputClass} />
-              </Field>
-              <Field label="Issue" htmlFor="ap-issue">
-                <input id="ap-issue" value={form.issue} onChange={set("issue")} className={inputClass} />
-              </Field>
-              <Field label="Pages" htmlFor="ap-pages">
-                <input id="ap-pages" value={form.pages} onChange={set("pages")} className={inputClass} />
-              </Field>
-              <Field label="Published" htmlFor="ap-published" hint="YYYY-MM-DD" className="col-span-2">
-                <input
-                  id="ap-published"
-                  value={form.publishedOn}
-                  onChange={set("publishedOn")}
-                  placeholder="2023-06-08"
-                  className={`${inputClass} font-mono`}
-                />
-              </Field>
-              <Field label="DOI" htmlFor="ap-doi" className="col-span-2">
-                <input id="ap-doi" value={form.doi} onChange={set("doi")} className={`${inputClass} font-mono`} />
-              </Field>
-              <Field label="PMID" htmlFor="ap-pmid">
-                <input
-                  id="ap-pmid"
-                  value={form.pmid}
-                  onChange={set("pmid")}
-                  inputMode="numeric"
-                  className={`${inputClass} font-mono`}
-                />
-              </Field>
-              <Field label="arXiv ID" htmlFor="ap-arxiv">
-                <input
-                  id="ap-arxiv"
-                  value={form.arxivId}
-                  onChange={set("arxivId")}
-                  className={`${inputClass} font-mono`}
-                />
-              </Field>
-              <Field label="Source link" htmlFor="ap-url" className="col-span-6">
-                <input
-                  id="ap-url"
-                  type="url"
-                  value={form.sourceUrl}
-                  onChange={set("sourceUrl")}
-                  placeholder="https://"
-                  className={inputClass}
-                />
-              </Field>
-            </div>
-          </FormSection>
+          <PaperDetailsFields form={form} onChange={set} idPrefix="ap" />
 
           <FormSection
             title="Cover image"
@@ -497,7 +462,7 @@ export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                       " (used instead of the open-access copy)"}
                   </span>
                 </div>
-                <Button onClick={() => setPdf(null)} disabled={saving}>
+                <Button onClick={removePdf} disabled={saving}>
                   Remove
                 </Button>
               </div>
@@ -559,5 +524,35 @@ export function AddPaperDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** What reading the chosen PDF found, under the Identifier box. */
+function PdfScanNote({ scan }: { scan: PdfScan }) {
+  if (scan.status === "reading") {
+    return (
+      <p role="status" className="flex items-center gap-1.5 text-caption text-fg-3">
+        <Icon name="file" size={12} />
+        Looking for a DOI in the PDF…
+      </p>
+    );
+  }
+  return (
+    <p role="status" className="flex items-start gap-1.5 text-body-sm text-fg-2">
+      <Icon name="file" size={14} className="mt-px text-fg-3" />
+      {scan.status === "found" ? (
+        <span>
+          Found {scan.kind === "doi" ? "DOI" : "arXiv ID"}{" "}
+          <span className="font-mono text-mono-sm break-all">{scan.value}</span> in the PDF.
+          {!scan.fetched && " Fetch metadata to fill in its details (this replaces what you typed)."}
+          {scan.titleFilled && " The title was taken from the PDF."}
+        </span>
+      ) : (
+        <span>
+          No DOI found in the PDF — fill in the details or paste an identifier.
+          {scan.titleFilled && " The title was taken from the PDF."}
+        </span>
+      )}
+    </p>
   );
 }

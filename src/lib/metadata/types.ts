@@ -19,12 +19,26 @@ export type PaperMetadata = {
 export type Identifier =
   | { kind: "doi"; value: string }
   | { kind: "pmid"; value: string }
+  /** PubMed Central ID, "PMC7759461". */
+  | { kind: "pmcid"; value: string }
   | { kind: "arxiv"; value: string }
+  /** Elsevier publisher item identifier, compact form ("S0092867423004123"). */
+  | { kind: "pii"; value: string }
   | { kind: "url"; value: string };
 
 export type LookupResult =
   | { ok: true; metadata: PaperMetadata; source: "crossref" | "pubmed" | "arxiv" }
-  | { ok: false; error: string; identifier: Identifier | null };
+  | {
+      ok: false;
+      error: string;
+      /** What was looked up; a pasted link is reported as `url` so it can be kept as the source. */
+      identifier: Identifier | null;
+      /**
+       * Details read from the article page's own citation tags when no bibliographic record was
+       * found (unverified; may be incomplete).
+       */
+      partial?: PaperMetadata;
+    };
 
 export function emptyMetadata(): PaperMetadata {
   return {

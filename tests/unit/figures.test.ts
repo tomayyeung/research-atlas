@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setFigureFinding } from "@/lib/figures/link";
+import { figureOwners, ownedFigureIds, setFigureFinding } from "@/lib/figures/link";
 import {
   compareFigures,
   figureHeading,
@@ -224,5 +224,17 @@ describe("linking a figure to a finding in the notes doc", () => {
     const result = setFigureFinding(doc(list), "X", f1.attrs.id);
     expect(result.found).toBe(true);
     expect(findings(result.doc)).toEqual({ F1: ["X"] });
+  });
+});
+
+describe("figure owners (first finding in document order wins)", () => {
+  it("shows a figure listed under two findings only under the first, and drops duplicates", () => {
+    const f1 = finding("F1", "One", [], ["X", "X", "Y"]);
+    const f2 = finding("F2", "Two", [], ["X", "Z"]);
+    const notes = doc(f1, { type: "blockquote", content: [f2 as BlockNode] });
+    const owners = figureOwners(notes.content);
+    expect(Object.fromEntries(owners)).toEqual({ X: f1.attrs.id, Y: f1.attrs.id, Z: f2.attrs.id });
+    expect(ownedFigureIds(f1, owners)).toEqual(["X", "Y"]);
+    expect(ownedFigureIds(f2, owners)).toEqual(["Z"]);
   });
 });
