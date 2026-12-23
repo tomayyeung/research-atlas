@@ -50,6 +50,7 @@ export function toEditorFigure(figure: EditorFigureData): EditorFigure {
     id: figure.id,
     url: figure.url,
     label: figure.label,
+    title: figure.title,
     caption: figure.caption,
     figureType: null,
     sourcePage: figure.page,

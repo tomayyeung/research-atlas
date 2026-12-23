@@ -12,6 +12,7 @@ export type PendingQuote = {
 };
 
 const QUEUE_KEY = (paperId: string) => `research-atlas:pending-inserts:${paperId}`;
+const FIGURE_QUEUE_KEY = (paperId: string) => `research-atlas:pending-figures:${paperId}`;
 const CURSOR_KEY = (paperId: string) => `research-atlas:editor-cursor:${paperId}`;
 
 /** Queued quotes older than this are dropped (the user went elsewhere instead). */
@@ -59,6 +60,30 @@ export function peekQueuedQuotes(paperId: string): PendingQuote[] {
 
 export function clearQueuedQuotes(paperId: string) {
   write(QUEUE_KEY(paperId), null);
+}
+
+/**
+ * "Insert into notes" from the Figures page (brief §6.8): the figure is queued here and the editor
+ * inserts it as an image block at the last cursor position when it loads, like queued quotes.
+ */
+type FigureQueue = { at: number; figureIds: string[] };
+
+export function queueFigure(paperId: string, figureId: string) {
+  const queue = read<FigureQueue>(FIGURE_QUEUE_KEY(paperId));
+  const ids = queue && Date.now() - queue.at < MAX_AGE_MS && Array.isArray(queue.figureIds) ? queue.figureIds : [];
+  if (ids.includes(figureId)) return;
+  write(FIGURE_QUEUE_KEY(paperId), { at: Date.now(), figureIds: [...ids, figureId].slice(-20) });
+}
+
+/** Figure ids queued for this paper (not removed: call `clearQueuedFigures` once inserted). */
+export function peekQueuedFigures(paperId: string): string[] {
+  const queue = read<FigureQueue>(FIGURE_QUEUE_KEY(paperId));
+  if (!queue || Date.now() - queue.at > MAX_AGE_MS || !Array.isArray(queue.figureIds)) return [];
+  return queue.figureIds.filter((id) => typeof id === "string");
+}
+
+export function clearQueuedFigures(paperId: string) {
+  write(FIGURE_QUEUE_KEY(paperId), null);
 }
 
 /** The editor's last cursor position (document position + the doc size it applied to). */

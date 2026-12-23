@@ -140,8 +140,11 @@ function FigureBlock({ node, ctx }: { node: FigureNode; ctx: RenderContext }) {
   const caption = node.attrs.caption || figure?.caption || "";
   return (
     <figure
+      // Anchor for links to this block (/papers/{id}#{nodeId}, "Used in notes" on the Figures page).
+      id={node.attrs.id}
+      data-block-anchor=""
       className={clsx(
-        "flex flex-col gap-1.5",
+        "flex scroll-mt-16 flex-col gap-1.5",
         node.attrs.width === "half" && "w-1/2",
         node.attrs.width === "wide" && "w-3/4",
       )}
@@ -328,7 +331,7 @@ function Block({ node, ctx, footnotes }: { node: BlockNode; ctx: RenderContext; 
     case "finding":
       // Consecutive findings are grouped into a list by renderBlocks(); this is the fallback.
       return (
-        <p>
+        <p id={node.attrs.id} data-block-anchor="" className="scroll-mt-16">
           <FindingItem node={node} ctx={ctx} footnotes={footnotes} />
         </p>
       );
@@ -416,7 +419,7 @@ function renderBlocks(nodes: BlockNode[], ctx: RenderContext, footnotes: Footnot
       out.push(
         <ol key={`findings-${group[0]!.attrs.id}`} className="flex flex-col gap-[5px]">
           {group.map((f, k) => (
-            <li key={f.attrs.id} className="flex gap-2">
+            <li key={f.attrs.id} id={f.attrs.id} data-block-anchor="" className="flex scroll-mt-16 gap-2">
               <ListMarker>{k + 1}.</ListMarker>
               <div className="min-w-0 flex-1">
                 <FindingItem node={f} ctx={ctx} footnotes={footnotes} />

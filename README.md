@@ -3,9 +3,9 @@
 A private web app for organizing, annotating and revisiting research papers. See
 [PROJECT_BRIEF.md](PROJECT_BRIEF.md) for the full spec.
 
-**Status:** milestones **M0** (foundation), **M1** (Library and entry pages), **M2** (notes editor) and **M3** (PDFs:
-upload, preview, full-screen viewer with highlights, quotes in the notes) are built. The Figures page (M4),
-comments/sharing/settings (M5) and polish (M6) come next.
+**Status:** milestones **M0** (foundation), **M1** (Library and entry pages), **M2** (notes editor), **M3** (PDFs:
+upload, preview, full-screen viewer with highlights, quotes in the notes) and **M4** (Figures: upload, capture from the
+PDF, Figures page, covers, links to findings) are built. Comments/sharing/settings (M5) and polish (M6) come next.
 
 ## Stack
 
@@ -62,7 +62,7 @@ supabase/migrations/      Schema, RLS policies, storage buckets, search function
 supabase/seed-assets/     Sample cover images (from the Figma design system board)
 scripts/seed.ts           Demo data (scripts/seed-pdf.ts generates the demo PDFs)
 src/app/(auth)/           Login and sign-up
-src/app/(app)/            Signed-in app: library/, papers/[id]/, figures/ (placeholder)
+src/app/(app)/            Signed-in app: library/, papers/[id]/, figures/
 src/app/actions/          Server Actions (papers, auth). Each re-checks the session.
 src/components/           UI: ui/ (design-system primitives), library/, paper/, notes/, shell/, add-paper/
 src/lib/data/             Server-side data access (typed Supabase queries)
@@ -89,8 +89,15 @@ tests/                    unit/, rls/, e2e/
   recolor or delete them. Each type uses one of the design system's five tag colors. Deleting a type moves its tags to
   another type (merging tags with the same name) or deletes them, via the `delete_tag_type` SQL function; the last
   type can't be deleted. The tag name box suggests the tags you've already used with the selected type.
+- **Figures.** Every image of a paper is a figure (`figures`): covers, images uploaded in the editor, uploads from the
+  Figures page and regions captured from the PDF (stored with `capture_rect`, normalized to the page). A figure has a
+  short `title` (shown on tiles) and a full `caption`. Figure types are each user's own list (`figure_types`): new
+  accounts start with seven common types that can be renamed, reordered or deleted (a deleted type's figures just
+  have no type). A paper's cover must be one of its own figures. Links between figures and findings live in the notes
+  (the Finding block's figure list) and `save_note` syncs `figures.finding_id`, so linking from the Figures page
+  rewrites the notes doc through the same save path. "Used in notes" is computed from the doc when a figure is selected.
 - **Search** (`search_papers` SQL function) covers titles, authors, journal, DOI/PMID, tags, note text and figure
-  captions using Postgres full-text search plus trigram similarity. It runs as the caller, so RLS applies.
+  titles and captions using Postgres full-text search plus trigram similarity. It runs as the caller, so RLS applies.
 - **Uploads.** Images are validated by content (PNG/JPG/WebP/TIFF, 25 MB max) and re-encoded with sharp, which strips
   EXIF/GPS metadata; TIFF becomes PNG.
 - **Metadata lookup** runs server-side and caches successful results for a day.

@@ -121,7 +121,8 @@ export function DetailPanel({
             </span>
             <CoverReplaceButton
               paperId={paper.id}
-              label={paper.cover ? "Replace" : "Upload"}
+              currentCoverId={paper.cover?.figureId ?? null}
+              label={paper.cover ? "Replace" : "Add"}
               className="text-body-sm"
             />
           </figcaption>

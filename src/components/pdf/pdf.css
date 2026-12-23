@@ -45,3 +45,96 @@
   background: #f3d98a;
   outline: 1px solid var(--highlight-bar, #c9921a);
 }
+
+/* Capture figure (PDF viewer): drag a rectangle on a page. Text selection, links and highlight
+   clicks are off; the pages take the pointer. */
+.ra-pdf-container[data-tool="capture"] {
+  user-select: none;
+}
+
+.ra-pdf-container[data-tool="capture"] .page {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.ra-pdf-container[data-tool="capture"] :is(.textLayer, .annotationLayer),
+.ra-pdf-container[data-tool="capture"] :is(.textLayer, .annotationLayer) * {
+  pointer-events: none !important;
+}
+
+/* The rectangle being drawn or adjusted; its body and grips take the pointer once it's drawn. */
+.ra-capture-draft {
+  position: absolute;
+  border: 1.5px dashed var(--selection-border, #2f6fa8);
+  background: rgb(47 111 168 / 6%);
+}
+
+/* Dims the rest of the page (inside a clipping box the size of the page). */
+.ra-capture-dim {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgb(13 20 26 / 16%);
+}
+
+.ra-capture-draft:not([data-drawing]) {
+  pointer-events: auto;
+}
+
+.ra-capture-grip {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -5px 0 0 -5px;
+  border: 1.5px solid var(--selection-border, #2f6fa8);
+  background: #fff;
+  pointer-events: auto;
+}
+
+/* Figures already captured from the page. */
+.ra-capture-region {
+  position: absolute;
+  border: 1px dashed rgb(75 83 92 / 55%);
+  pointer-events: none;
+}
+
+.ra-capture-region-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  border-right: 1px solid rgb(75 83 92 / 30%);
+  border-bottom: 1px solid rgb(75 83 92 / 30%);
+  background: rgb(255 255 255 / 88%);
+  color: var(--text-secondary, #4b535c);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Opened from "Show in PDF": the figure's region stands out for a moment. */
+.ra-capture-region[data-emphasis="true"] {
+  border: 2px solid var(--accent-teal, #0b6b61);
+  animation: ra-capture-emphasis 1.2s ease-in-out 2;
+}
+
+.ra-capture-region[data-emphasis="true"] .ra-capture-region-label {
+  border-color: var(--accent-teal, #0b6b61);
+  background: var(--accent-teal, #0b6b61);
+  color: #fff;
+}
+
+@keyframes ra-capture-emphasis {
+  50% {
+    background: rgb(11 107 97 / 14%);
+    box-shadow: 0 0 0 4px rgb(11 107 97 / 22%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ra-capture-region[data-emphasis="true"] {
+    animation: none;
+  }
+}

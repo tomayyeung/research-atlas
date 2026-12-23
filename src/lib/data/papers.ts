@@ -17,6 +17,7 @@ export type CoverInfo = {
   figureId: string;
   url: string | null;
   label: string | null;
+  title: string;
   caption: string;
   figureType: string | null;
 };
@@ -60,7 +61,7 @@ function asSections(value: unknown): SectionSummary[] {
 const LIBRARY_SELECT = `
   id, title, authors, journal, published_on, doi, status, starred, recommended, my_research,
   modified_at, created_at,
-  cover:figures!papers_cover_figure_fkey ( id, image_path, label, caption, figure_type ),
+  cover:figures!papers_cover_figure_fkey ( id, image_path, label, title, caption, figure_type:figure_types ( name ) ),
   figures!figures_paper_id_owner_id_fkey ( count ),
   findings ( id, label, summary, position, figures!figures_finding_id_owner_id_fkey ( label ) ),
   notes ( sections_filled ),
@@ -104,8 +105,9 @@ export async function listLibraryPapers(): Promise<LibraryPaper[]> {
             figureId: cover.id,
             url: urls.get(cover.image_path) ?? null,
             label: cover.label,
+            title: cover.title,
             caption: cover.caption,
-            figureType: cover.figure_type,
+            figureType: one(cover.figure_type)?.name ?? null,
           }
         : null,
       figureCount: r.figures[0]?.count ?? 0,
@@ -137,6 +139,7 @@ export type FigureInfo = {
   id: string;
   url: string | null;
   label: string | null;
+  title: string;
   caption: string;
   figureType: string | null;
   sourcePage: number | null;
@@ -257,7 +260,7 @@ const DETAIL_SELECT = `
   id, title, authors, journal, volume, issue, pages, published_on, published_precision, doi, pmid,
   arxiv_id, source_url, status, starred, recommended, my_research, modified_at, created_at,
   cover_figure_id, ${PDF_COLUMNS},
-  figures!figures_paper_id_owner_id_fkey ( id, image_path, label, caption, figure_type, source_page ),
+  figures!figures_paper_id_owner_id_fkey ( id, image_path, label, title, caption, source_page, figure_type:figure_types ( name ) ),
   notes ( doc, word_count, sections_filled, last_edited_at ),
   highlights ( ${HIGHLIGHT_COLUMNS} ),
   paper_tags ( ${TAG_SELECT} )
@@ -287,8 +290,9 @@ export async function getPaperDetail(id: string): Promise<PaperDetail | null> {
         id: f.id,
         url: urls.get(f.image_path) ?? null,
         label: f.label,
+        title: f.title,
         caption: f.caption,
-        figureType: f.figure_type,
+        figureType: one(f.figure_type)?.name ?? null,
         sourcePage: f.source_page,
       },
     ]),
@@ -326,6 +330,7 @@ export async function getPaperDetail(id: string): Promise<PaperDetail | null> {
           figureId: coverFigure.id,
           url: coverFigure.url,
           label: coverFigure.label,
+          title: coverFigure.title,
           caption: coverFigure.caption,
           figureType: coverFigure.figureType,
         }

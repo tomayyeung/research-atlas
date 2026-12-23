@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@/components/icons/Icon";
 import { Button, buttonClass } from "@/components/ui/Button";
 import type { FindUpdate } from "@/components/pdf/PdfCanvas";
 
-export type ViewerTool = "select" | "highlight" | "highlight-note";
+export type ViewerTool = "select" | "highlight" | "highlight-note" | "capture";
 
 const chromeIconButton =
   "inline-flex size-7 shrink-0 items-center justify-center text-chrome-fg outline-none hover:bg-chrome-2 focus-visible:outline-2 focus-visible:outline-sel-line disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
@@ -156,6 +156,7 @@ function Tool({
   active,
   disabled,
   title,
+  shortcut,
   onClick,
 }: {
   icon?: IconName;
@@ -164,6 +165,8 @@ function Tool({
   active?: boolean;
   disabled?: boolean;
   title?: string;
+  /** Keyboard shortcut (aria-keyshortcuts). */
+  shortcut?: string;
   onClick?: () => void;
 }) {
   return (
@@ -171,6 +174,7 @@ function Tool({
       type="button"
       aria-pressed={active}
       aria-disabled={disabled || undefined}
+      aria-keyshortcuts={shortcut}
       title={title}
       onClick={disabled ? undefined : onClick}
       className={toolClass(active)}
@@ -186,9 +190,13 @@ const HINTS: Record<ViewerTool, string> = {
   select: "Select text to highlight it, copy it as a quote or insert it into your notes.",
   highlight: "Drag across text to highlight. Highlights save with their page number and appear in the notes editor.",
   "highlight-note": "Drag across text to highlight it and add a note to the highlight.",
+  capture: "Drag a rectangle around a figure to save it to Figures. Esc leaves this tool.",
 };
 
-/** Tools row (design 73:2703): Select text, Highlight, Highlight + note, Capture figure, Find in PDF. */
+/**
+ * Tools row (design 73:2703): Select text, Highlight, Highlight + note, Capture figure (C), Find
+ * in PDF.
+ */
 export function ViewerTools({
   tool,
   onTool,
@@ -210,6 +218,8 @@ export function ViewerTools({
   onToggleFind: () => void;
   find: ReactNode;
 }) {
+  // Capturing works without a text layer, so its hint wins over the "no selectable text" note.
+  const hint = status ?? (tool === "capture" ? HINTS.capture : (noTextReason ?? HINTS[tool]));
   return (
     <div
       role="toolbar"
@@ -242,7 +252,14 @@ export function ViewerTools({
         title={noTextReason ?? "Selecting text saves it as a highlight and opens a note for it"}
         onClick={() => onTool("highlight-note")}
       />
-      <Tool icon="image" label="Capture figure" disabled title="Capturing figures arrives with the Figures page (M4)" />
+      <Tool
+        icon="image"
+        label="Capture figure"
+        active={tool === "capture"}
+        shortcut="C"
+        title="Drag a rectangle around a figure to save it to Figures (C)"
+        onClick={() => onTool("capture")}
+      />
       <span aria-hidden className="mx-1.5 h-[18px] w-px shrink-0 bg-line" />
       <Tool
         icon="search"
@@ -255,12 +272,8 @@ export function ViewerTools({
       {findOpen && find}
       <div className="min-w-4 flex-1" />
       {!findOpen && (
-        <p
-          aria-live="polite"
-          className="min-w-0 truncate text-caption text-fg-3"
-          title={status ?? noTextReason ?? HINTS[tool]}
-        >
-          {status ?? noTextReason ?? HINTS[tool]}
+        <p aria-live="polite" className="min-w-0 truncate text-caption text-fg-3" title={hint}>
+          {hint}
         </p>
       )}
     </div>

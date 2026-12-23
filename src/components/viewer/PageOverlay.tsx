@@ -1,8 +1,10 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { CapturedRegion } from "@/lib/data/figures";
 import type { HighlightInfo } from "@/lib/data/papers";
 import type { HighlightRect } from "@/lib/pdf/rects";
+import { CapturedRegionOutline } from "./capture/CaptureOverlay";
 
 const pct = (n: number) => `${n * 100}%`;
 
@@ -48,12 +50,19 @@ function PagePopup({ anchor, label, children }: { anchor: HighlightRect; label: 
   );
 }
 
-/** What's drawn on top of one rendered PDF page: saved highlights, the "Saved" marker, a popup. */
+/**
+ * What's drawn on top of one rendered PDF page: saved highlights, the "Saved" marker, a popup,
+ * and for Capture figure the page's captured figures and the capture rectangle.
+ */
 export function PageOverlay({
   highlights,
   activeId,
   savedMarkerId,
   popup,
+  regions = [],
+  showRegions = false,
+  emphasizedRegionId = null,
+  capture,
 }: {
   /** This page's highlights. */
   highlights: HighlightInfo[];
@@ -61,11 +70,23 @@ export function PageOverlay({
   /** The highlight just saved: gets a "Saved" tag in the margin. */
   savedMarkerId: string | null;
   popup: { anchor: HighlightRect; label: string; content: ReactNode } | null;
+  /** Figures captured from this page. */
+  regions?: CapturedRegion[];
+  /** Outline them all (Capture figure mode); otherwise only the emphasized one shows. */
+  showRegions?: boolean;
+  emphasizedRegionId?: string | null;
+  /** The capture rectangle, when it's on this page. */
+  capture?: ReactNode;
 }) {
   const marked = savedMarkerId ? highlights.find((h) => h.id === savedMarkerId && h.rects.length) : undefined;
   const markerTop = marked ? Math.min(...marked.rects.map((r) => r.y)) : 0;
   return (
     <>
+      {regions.map((r) =>
+        showRegions || r.id === emphasizedRegionId ? (
+          <CapturedRegionOutline key={r.id} region={r} emphasized={r.id === emphasizedRegionId} />
+        ) : null,
+      )}
       {highlights.map((h) =>
         h.rects.map((r, i) => (
           <div
@@ -85,6 +106,7 @@ export function PageOverlay({
           Saved
         </span>
       )}
+      {capture}
       {popup && (
         <PagePopup anchor={popup.anchor} label={popup.label}>
           {popup.content}

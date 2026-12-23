@@ -72,7 +72,10 @@ type SeedFigure = {
   key: string;
   image: string;
   label: string;
+  /** Short title shown on Figures tiles (stored as figures.title). */
   caption: string;
+  /** Full figure legend (figures.caption). */
+  legend?: string;
   type: string;
   page?: number;
   source?: "main" | "supplement";
@@ -154,15 +157,21 @@ const PAPERS: SeedPaper[] = [
         image: "confocal",
         label: "Fig 2B",
         caption: "PINK1 on depolarized mitochondria",
+        legend:
+          "Confocal images of HeLa cells after CCCP (10 µM, 2 h): TOMM20 (green), PINK1 (blue), Parkin puncta (magenta). Scale bar, 10 µm.",
         type: "confocal",
         page: 5,
         cover: true,
+        interpretation:
+          "PINK1 sits on mitochondria that still look healthy (normal TOMM20 shape), so stabilization isn’t only a response to damage here. Compare with Fig 5 in neurons.",
       },
       {
         key: "f3a",
         image: "bar",
         label: "Fig 3A",
         caption: "Parkin recruitment after CCCP for the top 12 hits",
+        legend:
+          "Parkin recruitment index after CCCP for the top 12 screen hits; mean ± s.d., n = 3 biological replicates.",
         type: "bar chart",
         page: 7,
         interpretation: "Genes 1–4 carry most of the effect.",
@@ -172,6 +181,8 @@ const PAPERS: SeedPaper[] = [
         image: "blot",
         label: "Fig 4C",
         caption: "PINK1 turnover with wild-type vs catalytic-dead rescue",
+        legend:
+          "Immunoblot of PINK1 after rescue with wild-type or catalytic-dead constructs; actin as loading control.",
         type: "western blot",
         page: 9,
       },
@@ -188,6 +199,8 @@ const PAPERS: SeedPaper[] = [
         image: "schematic",
         label: "Fig 1A",
         caption: "Screen design: FACS sorting on PINK1-GFP",
+        legend:
+          "A genome-wide knockout pool is treated with CCCP and sorted into PINK1-GFP high and low bins for sequencing.",
         type: "schematic",
         page: 3,
       },
@@ -1208,6 +1221,31 @@ async function main() {
   const typeKeyById = new Map([...typeId].map(([key, id]) => [id, key]));
   const tagId = new Map(tags.map((t) => [tagKey(typeKeyById.get(t.type_id)!, t.name), t.id]));
 
+  // Figure types: new accounts get the starter list (handle_new_user); add the demo's extras.
+  const figureTypeRows = must(
+    await admin.from("figure_types").select("id, name, position").eq("owner_id", ownerId),
+    "load figure types",
+  );
+  const figureTypeId = new Map(figureTypeRows.map((t) => [t.name.toLowerCase(), t.id]));
+  const seedTypeNames = new Map(PAPERS.flatMap((p) => p.figures.map((f) => [f.type.toLowerCase(), f.type] as const)));
+  const extraFigureTypes = [...seedTypeNames.values()].filter((name) => !figureTypeId.has(name.toLowerCase()));
+  if (extraFigureTypes.length) {
+    const inserted = must(
+      await admin
+        .from("figure_types")
+        .insert(
+          extraFigureTypes.map((name, i) => ({
+            owner_id: ownerId,
+            name: name.charAt(0).toUpperCase() + name.slice(1),
+            position: figureTypeRows.length + i,
+          })),
+        )
+        .select("id, name"),
+      "insert figure types",
+    );
+    for (const t of inserted) figureTypeId.set(t.name.toLowerCase(), t.id);
+  }
+
   for (const seed of PAPERS) {
     const paperId = crypto.randomUUID();
     const createdAt = ago(seed.addedDaysAgo * DAY);
@@ -1254,9 +1292,10 @@ async function main() {
           width: 640,
           height: 400,
           label: f.label,
-          caption: f.caption,
+          title: f.caption,
+          caption: f.legend ?? "",
           interpretation: f.interpretation ?? "",
-          figure_type: f.type,
+          figure_type_id: figureTypeId.get(f.type.toLowerCase()) ?? null,
           source: f.source ?? "main",
           source_page: f.page ?? null,
         }),

@@ -167,6 +167,7 @@ function Card({
 
 /** Right panel (design 73:3094): the paper's highlights grouped by page, sortable. */
 export function HighlightsPanel({
+  paperId,
   highlights,
   activeId,
   newIds,
@@ -179,6 +180,7 @@ export function HighlightsPanel({
   onSaveNote,
   onCancelNote,
 }: {
+  paperId: string;
   highlights: HighlightInfo[];
   activeId: string | null;
   newIds: Set<string>;
@@ -278,7 +280,7 @@ export function HighlightsPanel({
       <div className="flex shrink-0 items-center gap-2 border-t border-line bg-subtle px-4 py-2.5">
         <p className="text-caption text-fg-3">Captured figures go to the Figures page.</p>
         <span className="flex-1" />
-        <Link href="/figures" className="text-body-sm text-link hover:underline">
+        <Link href={`/figures?paper=${paperId}`} className="text-body-sm text-link hover:underline">
           Open Figures
         </Link>
       </div>

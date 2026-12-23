@@ -46,7 +46,9 @@ export type EditorFigureData = {
   /** Signed URL (valid for an hour), or null if signing failed. */
   url: string | null;
   label: string | null;
+  title: string;
   caption: string;
+  /** Page in the paper's PDF (null for supplement figures, whose pages aren't in it). */
   page: number | null;
 };
 
@@ -101,7 +103,9 @@ type FigureRow = {
   id: string;
   image_path: string;
   label: string | null;
+  title: string;
   caption: string;
+  source?: "main" | "supplement";
   source_page: number | null;
 };
 
@@ -115,12 +119,14 @@ export async function toEditorFigures(supabase: ServerSupabase, rows: FigureRow[
     id: f.id,
     url: urls.get(f.image_path) ?? null,
     label: f.label,
+    title: f.title,
     caption: f.caption,
-    page: f.source_page,
+    // Page chips link into the paper's PDF, which has no supplement pages.
+    page: f.source === "supplement" ? null : f.source_page,
   }));
 }
 
-const FIGURE_COLUMNS = "id, image_path, label, caption, source_page, created_at";
+const FIGURE_COLUMNS = "id, image_path, label, title, caption, source, source_page, created_at";
 
 const byCreation = (a: { created_at: string; id: string }, b: { created_at: string; id: string }) =>
   a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);

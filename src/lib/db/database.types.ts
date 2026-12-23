@@ -72,12 +72,40 @@ export type Database = {
           },
         ];
       };
+      figure_types: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          owner_id: string;
+          position: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          owner_id?: string;
+          position?: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          owner_id?: string;
+          position?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       figures: {
         Row: {
           caption: string;
           capture_rect: Json | null;
           created_at: string;
-          figure_type: string | null;
+          figure_type_id: string | null;
           finding_id: string | null;
           height: number | null;
           id: string;
@@ -89,6 +117,7 @@ export type Database = {
           search_tsv: unknown;
           source: Database["public"]["Enums"]["figure_source"];
           source_page: number | null;
+          title: string;
           updated_at: string;
           width: number | null;
         };
@@ -97,7 +126,7 @@ export type Database = {
           caption?: string;
           capture_rect?: Json | null;
           created_at?: string;
-          figure_type?: string | null;
+          figure_type_id?: string | null;
           finding_id?: string | null;
           height?: number | null;
           id?: string;
@@ -109,6 +138,7 @@ export type Database = {
           search_tsv?: never;
           source?: Database["public"]["Enums"]["figure_source"];
           source_page?: number | null;
+          title?: string;
           updated_at?: string;
           width?: number | null;
         };
@@ -116,7 +146,7 @@ export type Database = {
           caption?: string;
           capture_rect?: Json | null;
           created_at?: string;
-          figure_type?: string | null;
+          figure_type_id?: string | null;
           finding_id?: string | null;
           height?: number | null;
           id?: string;
@@ -128,10 +158,18 @@ export type Database = {
           search_tsv?: never;
           source?: Database["public"]["Enums"]["figure_source"];
           source_page?: number | null;
+          title?: string;
           updated_at?: string;
           width?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "figures_figure_type_id_owner_id_fkey";
+            columns: ["figure_type_id", "owner_id"];
+            isOneToOne: false;
+            referencedRelation: "figure_types";
+            referencedColumns: ["id", "owner_id"];
+          },
           {
             foreignKeyName: "figures_finding_id_owner_id_fkey";
             columns: ["finding_id", "owner_id"];
@@ -513,6 +551,13 @@ export type Database = {
             referencedRelation: "figures";
             referencedColumns: ["id", "owner_id"];
           },
+          {
+            foreignKeyName: "papers_cover_figure_paper_fkey";
+            columns: ["cover_figure_id", "id"];
+            isOneToOne: false;
+            referencedRelation: "figures";
+            referencedColumns: ["id", "paper_id"];
+          },
         ];
       };
       profiles: {
@@ -674,6 +719,7 @@ export type Database = {
       detach_pdf: { Args: { p_paper_id: string }; Returns: string };
       discard_new_note: { Args: { p_expected_revision: number; p_paper_id: string }; Returns: undefined };
       ensure_tag: { Args: { tag_name: string; tag_type_id: string }; Returns: string };
+      reorder_figure_types: { Args: { p_ids: string[] }; Returns: undefined };
       save_note: {
         Args: {
           p_doc: Json;
@@ -706,6 +752,13 @@ export type Database = {
         Returns: {
           paper_id: string;
           rank: number;
+        }[];
+      };
+      starter_figure_types: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          type_name: string;
+          type_position: number;
         }[];
       };
     };

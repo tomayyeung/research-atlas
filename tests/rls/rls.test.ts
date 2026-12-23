@@ -1256,3 +1256,125 @@ describe("PDFs", () => {
     await A.client.storage.from("pdfs").remove([path]);
   });
 });
+
+describe("figures (M4)", () => {
+  let figPaper: string;
+  let otherPaper: string;
+  const figure = async (paper: string, fields: Partial<Database["public"]["Tables"]["figures"]["Insert"]> = {}) => {
+    const { data, error } = await A.client
+      .from("figures")
+      .insert({ paper_id: paper, image_path: `${A.id}/${paper}/${crypto.randomUUID()}.png`, ...fields })
+      .select("id")
+      .single();
+    if (error) throw error;
+    return data.id;
+  };
+
+  beforeAll(async () => {
+    const one = await A.client.from("papers").insert({ title: "Figures paper" }).select("id").single();
+    const two = await A.client.from("papers").insert({ title: "Other figures paper" }).select("id").single();
+    if (one.error || two.error) throw one.error ?? two.error;
+    figPaper = one.data.id;
+    otherPaper = two.data.id;
+  });
+
+  it("new accounts start with the seven starter figure types, in order", async () => {
+    const { data } = await A.client.from("figure_types").select("name, position").order("position");
+    expect(data?.map((t) => t.name)).toEqual([
+      "Confocal",
+      "Western blot",
+      "Gel",
+      "Schematic",
+      "Bar chart",
+      "scRNA-seq",
+      "Spatial",
+    ]);
+  });
+
+  it("type names are unique per account, ignoring case", async () => {
+    const dup = await A.client.from("figure_types").insert({ name: "confocal" });
+    expect(dup.error?.code).toBe("23505");
+    // B has their own "Confocal" (the starter list) without clashing with A's.
+    expect((await B.client.from("figure_types").select("id").eq("name", "Confocal")).data).toHaveLength(1);
+  });
+
+  it("B and anon can't read, rename or delete A's types", async () => {
+    const { data: aTypes } = await A.client.from("figure_types").select("id");
+    const ids = (aTypes ?? []).map((t) => t.id);
+    expect((await B.client.from("figure_types").select("id").in("id", ids)).data).toEqual([]);
+    expect((await anon.from("figure_types").select("id")).data ?? []).toEqual([]);
+    await B.client.from("figure_types").update({ name: "Hacked" }).in("id", ids);
+    await B.client.from("figure_types").delete().in("id", ids);
+    const after = await A.client.from("figure_types").select("name").in("id", ids);
+    expect(after.data).toHaveLength(ids.length);
+    expect(after.data?.some((t) => t.name === "Hacked")).toBe(false);
+  });
+
+  it("a figure can't use another user's type", async () => {
+    const bPaper = await B.client.from("papers").insert({ title: "B's paper" }).select("id").single();
+    const aType = await A.client.from("figure_types").select("id").eq("name", "Gel").single();
+    const insert = await B.client
+      .from("figures")
+      .insert({ paper_id: bPaper.data!.id, image_path: `${B.id}/x.png`, figure_type_id: aType.data!.id });
+    expect(insert.error?.code).toBe("23503");
+  });
+
+  it("deleting a type leaves its figures without a type", async () => {
+    const type = await A.client
+      .from("figure_types")
+      .insert({ name: `Temp ${run}`, position: 99 })
+      .select("id")
+      .single();
+    const id = await figure(figPaper, { figure_type_id: type.data!.id, label: "Fig T" });
+    expect((await A.client.from("figure_types").delete().eq("id", type.data!.id)).error).toBeNull();
+    expect((await A.client.from("figures").select("figure_type_id, label").eq("id", id).single()).data).toEqual({
+      figure_type_id: null,
+      label: "Fig T",
+    });
+  });
+
+  it("the cover must be one of the paper's own figures; deleting it clears the cover", async () => {
+    const own = await figure(figPaper);
+    const foreign = await figure(otherPaper);
+    const bad = await A.client.from("papers").update({ cover_figure_id: foreign }).eq("id", figPaper);
+    expect(bad.error?.code).toBe("23503");
+    expect((await A.client.from("papers").update({ cover_figure_id: own }).eq("id", figPaper)).error).toBeNull();
+    await A.client.from("figures").delete().eq("id", own);
+    expect((await A.client.from("papers").select("cover_figure_id").eq("id", figPaper).single()).data).toEqual({
+      cover_figure_id: null,
+    });
+  });
+
+  it("search covers figure titles", async () => {
+    await figure(figPaper, { title: `Quuxospheres ${run}` });
+    const { data } = await A.client.rpc("search_papers", { q: "quuxospheres" });
+    expect(data?.map((r) => r.paper_id)).toContain(figPaper);
+    expect((await B.client.rpc("search_papers", { q: "quuxospheres" })).data).toEqual([]);
+  });
+
+  it("rejects oversized captions and malformed capture rects", async () => {
+    const long = await A.client
+      .from("figures")
+      .insert({ paper_id: figPaper, image_path: `${A.id}/${figPaper}/long.png`, caption: "x".repeat(4001) });
+    expect(long.error?.code).toBe("23514");
+    const rect = await A.client
+      .from("figures")
+      .insert({ paper_id: figPaper, image_path: `${A.id}/${figPaper}/rect.png`, capture_rect: [0, 0, 1, 1] });
+    expect(rect.error?.code).toBe("23514");
+  });
+});
+
+describe("figure types: reorder", () => {
+  it("reorder_figure_types sets positions in one go and ignores other users' ids", async () => {
+    const { data: mine } = await A.client.from("figure_types").select("id, name").order("position");
+    const ids = (mine ?? []).map((t) => t.id).reverse();
+    const { data: theirs } = await B.client.from("figure_types").select("id, position").order("position").limit(1);
+    const { error } = await A.client.rpc("reorder_figure_types", { p_ids: [theirs![0]!.id, ...ids] });
+    expect(error).toBeNull();
+    const { data: after } = await A.client.from("figure_types").select("id").order("position");
+    expect(after?.map((t) => t.id)).toEqual(ids);
+    const { data: bAfter } = await B.client.from("figure_types").select("position").eq("id", theirs![0]!.id).single();
+    expect(bAfter?.position).toBe(theirs![0]!.position);
+    expect((await anon.rpc("reorder_figure_types", { p_ids: ids })).error).not.toBeNull();
+  });
+});

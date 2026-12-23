@@ -90,10 +90,11 @@ describe("describeDoc / docKey", () => {
 
 describe("toEditorFigure", () => {
   it("maps the server's figure to the node views' shape", () => {
-    expect(toEditorFigure({ id: "f1", url: null, label: "Fig 2B", caption: "Cap", page: 5 })).toEqual({
+    expect(toEditorFigure({ id: "f1", url: null, label: "Fig 2B", title: "T", caption: "Cap", page: 5 })).toEqual({
       id: "f1",
       url: null,
       label: "Fig 2B",
+      title: "T",
       caption: "Cap",
       figureType: null,
       sourcePage: 5,

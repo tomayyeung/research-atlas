@@ -1,7 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
-import { UnknownTagTypeError } from "@/lib/data/mutations";
+import { FigureInputError, UnknownTagTypeError } from "@/lib/data/mutations";
 import { ImageValidationError } from "@/lib/images";
 import { PdfValidationError } from "@/lib/pdf/extract";
 
@@ -14,7 +14,12 @@ export const uuid = z.uuid();
 
 /** Turn a thrown error into a user-facing failure; unexpected errors are logged, not shown. */
 export function failure(err: unknown, fallback: string): { ok: false; error: string } {
-  if (err instanceof ImageValidationError || err instanceof UnknownTagTypeError || err instanceof PdfValidationError)
+  if (
+    err instanceof ImageValidationError ||
+    err instanceof UnknownTagTypeError ||
+    err instanceof PdfValidationError ||
+    err instanceof FigureInputError
+  )
     return { ok: false, error: err.message };
   if (err instanceof z.ZodError) return { ok: false, error: err.issues[0]?.message ?? fallback };
   console.error(fallback, err);

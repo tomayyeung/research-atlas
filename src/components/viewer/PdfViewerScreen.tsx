@@ -3,19 +3,33 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { anchorHighlight, createHighlight, deleteHighlight, updateHighlightNote } from "@/app/actions/highlights";
+import { uploadFigure } from "@/app/actions/figures";
 import { getPdfUrls } from "@/app/actions/pdf";
 import { toolClass } from "@/components/editor/chrome/ToolButton";
+import {
+  appendFigureDetails,
+  emptyFigureDetails,
+  type FigureDetailsValue,
+} from "@/components/figures/FigureDetailsFields";
 import { Icon } from "@/components/icons/Icon";
 import { PdfCanvas, type FindUpdate, type PdfCanvasHandle } from "@/components/pdf/PdfCanvas";
 import type { PdfDocument } from "@/components/pdf/pdfjs";
 import { ButtonLink } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/toast";
+import type { CapturedRegion } from "@/lib/data/figures";
 import type { HighlightInfo } from "@/lib/data/papers";
 import type { ViewerData } from "@/lib/data/pdf";
-import { viewerReturnHref, type ViewerOrigin } from "@/lib/pdf/links";
+import type { FigureType } from "@/lib/figures/model";
+import { roundRect } from "@/lib/pdf/capture";
+import { viewerReturnHref, type ViewerOrigin, type ViewerTool as StartTool } from "@/lib/pdf/links";
 import { hitRects, rectsOrigin, type HighlightRect } from "@/lib/pdf/rects";
 import { sectionAt } from "@/lib/pdf/text";
 import { queueQuote } from "@/lib/pending-insert";
+import { CaptureForm } from "./capture/CaptureForm";
+import { CaptureDraftRect } from "./capture/CaptureOverlay";
+import { renderCaptureImage } from "./capture/render";
+import { createCaptureStore } from "./capture/store";
+import { useCaptureTool } from "./capture/useCaptureTool";
 import { HighlightsPanel } from "./HighlightsPanel";
 import { PageOverlay } from "./PageOverlay";
 import { isTwoColumnPage, locateInPage, pageAtPoint, readSelection, type PageSelection } from "./selection";
@@ -26,8 +40,16 @@ type Popup = { kind: "selection"; selections: PageSelection[] } | { kind: "highl
 
 const NO_TEXT = "This PDF has no selectable text (it may be a scan), so it can’t be highlighted or searched.";
 const UNDO_MS = 8000;
+/** How long "Show in PDF" emphasizes the figure's region. */
+const EMPHASIS_MS = 4000;
 /** Signed URLs last an hour; fetch fresh ones for Download after this. */
 const URL_MAX_AGE_MS = 50 * 60 * 1000;
+
+/** Typing in a field (or an editable element): single-key shortcuts don't apply. */
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+}
 
 /** Bounding box of the first line of a set of rects (where popups anchor). */
 function firstLine(rects: HighlightRect[]): HighlightRect {
@@ -37,19 +59,23 @@ function firstLine(rects: HighlightRect[]): HighlightRect {
 
 /**
  * Full-screen PDF viewer (brief §6.7, design 73:2653): read the paper, highlight passages (with
- * notes), copy or insert quotes into the notes, find text. Highlights save immediately.
+ * notes), copy or insert quotes into the notes, find text, capture figures. Highlights and
+ * figures save immediately.
  */
 export function PdfViewerScreen({
   data,
   from,
   initialPage,
   initialHighlightId,
+  initialTool = null,
   openFind,
 }: {
   data: ViewerData;
   from: ViewerOrigin;
   initialPage: number | null;
   initialHighlightId: string | null;
+  /** A tool to start in (`?tool=capture`, from the Figures page's "Capture from PDF"). */
+  initialTool?: StartTool | null;
   openFind: boolean;
 }) {
   const router = useRouter();
@@ -57,12 +83,25 @@ export function PdfViewerScreen({
   const paperId = data.paper.id;
   const pdf = data.pdf;
   const canHighlight = pdf?.textStatus !== "empty";
-  const returnHref = viewerReturnHref(paperId, from);
-  const backLabel = from === "editor" ? "Back to notes editor" : "Back to paper";
+  const textTool: ViewerTool = canHighlight ? "highlight" : "select";
+  const shownFigure = data.figure;
+  const returnHref = viewerReturnHref(paperId, from, shownFigure?.id);
+  const backLabel =
+    from === "editor" ? "Back to notes editor" : from === "figures" ? "Back to Figures" : "Back to paper";
 
   // Server re-renders (refresh() after each save) bring new props; this screen's state stays the source of truth.
   const [highlights, setHighlights] = useState<HighlightInfo[]>(data.highlights);
-  const [tool, setTool] = useState<ViewerTool>(canHighlight ? "highlight" : "select");
+  const [tool, setTool] = useState<ViewerTool>(initialTool === "capture" ? "capture" : textTool);
+  /** The text tool to go back to when leaving Capture figure. */
+  const lastTextTool = useRef<ViewerTool>(textTool);
+  const [regions, setRegions] = useState<CapturedRegion[]>(data.capturedRegions);
+  const [figureTypes, setFigureTypes] = useState<FigureType[]>(data.figureTypes);
+  const [details, setDetails] = useState<FigureDetailsValue>(() => emptyFigureDetails());
+  const [captureSaving, setCaptureSaving] = useState(false);
+  /** Redraw was chosen: the form waits (keeping its details) for a new rectangle. */
+  const [redrawing, setRedrawing] = useState(false);
+  const [emphasizedId, setEmphasizedId] = useState<string | null>(null);
+  const [captureStore] = useState(createCaptureStore);
   const [handle, setHandle] = useState<PdfCanvasHandle | null>(null);
   const [doc, setDoc] = useState<PdfDocument | null>(null);
   const [page, setPage] = useState(initialPage ?? 1);
@@ -124,6 +163,11 @@ export function PdfViewerScreen({
     return map;
   }, [highlights]);
   const markedPages = useMemo(() => new Set(byPage.keys()), [byPage]);
+  const regionsByPage = useMemo(() => {
+    const map = new Map<number, CapturedRegion[]>();
+    for (const r of regions) map.set(r.page, [...(map.get(r.page) ?? []), r]);
+    return map;
+  }, [regions]);
 
   const leave = useCallback(() => router.push(returnHref), [router, returnHref]);
 
@@ -152,10 +196,22 @@ export function PdfViewerScreen({
       setDoc(h.doc);
       setScale(h.viewer.currentScale);
       const target = initialHighlightId ? highlightsRef.current.find((x) => x.id === initialHighlightId) : undefined;
-      if (target) goToHighlight(target);
+      if (target) {
+        goToHighlight(target);
+      } else if (shownFigure?.page) {
+        // "Show in PDF": the figure's page, at its captured region (emphasized for a moment).
+        h.goToPage(shownFigure.page, shownFigure.rect ? { y: shownFigure.rect.y } : undefined);
+        if (shownFigure.rect) setEmphasizedId(shownFigure.id);
+      }
     },
-    [initialHighlightId, goToHighlight],
+    [initialHighlightId, goToHighlight, shownFigure],
   );
+
+  useEffect(() => {
+    if (!emphasizedId) return;
+    const t = setTimeout(() => setEmphasizedId(null), EMPHASIS_MS);
+    return () => clearTimeout(t);
+  }, [emphasizedId]);
 
   /** Find seeded / older highlights (saved without a position) by their quote once their page has text. */
   const onTextLayerRendered = useCallback((pageNumber: number) => {
@@ -311,6 +367,8 @@ export function PdfViewerScreen({
 
     const afterSelect = (clientX: number | null, clientY: number | null) => {
       const { tool, canHighlight, highlightSelection, saving } = latest.current;
+      // Capture figure handles the pointer itself (useCaptureTool).
+      if (tool === "capture") return;
       const selections = readSelection(container);
       if (selections.length) {
         if (!canHighlight || saving) return;
@@ -348,6 +406,87 @@ export function PdfViewerScreen({
     };
   }, [handle]);
 
+  // --- Capture figure -------------------------------------------------------------------------
+
+  const pageElement = useCallback((n: number) => handle?.pageElement(n) ?? null, [handle]);
+  const capturePage = useCaptureTool({
+    container: handle?.container ?? null,
+    active: tool === "capture",
+    store: captureStore,
+    pageElement,
+  });
+
+  /** Pick a tool. Capture figure toggles: choosing it again goes back to the text tool. */
+  const chooseTool = useCallback(
+    (next: ViewerTool) => {
+      if (next === "capture" && tool === "capture") next = lastTextTool.current;
+      if (next === tool) return;
+      if (next === "capture") {
+        lastTextTool.current = tool;
+        setPopup(null);
+        setEditingNoteId(null);
+        window.getSelection()?.removeAllRanges();
+      } else if (tool === "capture") {
+        setDetails(emptyFigureDetails());
+        setRedrawing(false);
+      }
+      setTool(next);
+    },
+    [tool],
+  );
+
+  const cancelCapture = useCallback(() => {
+    captureStore.set(null);
+    setDetails(emptyFigureDetails());
+    setRedrawing(false);
+  }, [captureStore]);
+
+  const redrawCapture = useCallback(() => {
+    captureStore.set(null);
+    setRedrawing(true);
+  }, [captureStore]);
+
+  const saveCapture = useCallback(async () => {
+    const draft = captureStore.get();
+    const current = handleRef.current;
+    if (!draft || draft.drawing || !current || captureSaving) return;
+    const pageEl = current.pageElement(draft.page);
+    const shownWidth = pageEl ? draft.rect.width * pageEl.getBoundingClientRect().width : 0;
+    const rect = roundRect(draft.rect);
+    setCaptureSaving(true);
+    try {
+      const image = await renderCaptureImage(current.doc, draft.page, rect, shownWidth);
+      const form = new FormData();
+      form.set("paperId", paperId);
+      form.set("image", new File([image], `page-${draft.page}-figure.png`, { type: "image/png" }));
+      appendFigureDetails(form, { ...details, source: "main", sourcePage: String(draft.page) });
+      form.set("captureRect", JSON.stringify(rect));
+      const result = await uploadFigure(form);
+      if (!result.ok) {
+        toast.error("Figure not saved", result.error);
+        return;
+      }
+      const figure = result.figure;
+      setRegions((list) => [
+        ...list,
+        { id: figure.id, label: figure.label, title: figure.title, page: draft.page, rect: figure.captureRect ?? rect },
+      ]);
+      // Ready for the next figure (still in Capture figure).
+      captureStore.set(null);
+      setDetails(emptyFigureDetails());
+      setRedrawing(false);
+      toast.success(`${figure.label?.trim() || "Figure"} saved to Figures`, undefined, {
+        label: "View",
+        href: `/figures?figure=${figure.id}`,
+      });
+    } catch (err) {
+      console.error("Capture figure", err);
+      toast.error("Figure not saved", "Check your connection and try again.");
+    } finally {
+      setCaptureSaving(false);
+    }
+  }, [captureStore, captureSaving, paperId, details, toast]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f" && canHighlight) {
@@ -356,11 +495,26 @@ export function PdfViewerScreen({
       } else if (e.key === "Escape" && popup) {
         setPopup(null);
         window.getSelection()?.removeAllRanges();
+      } else if (e.key === "Escape" && tool === "capture" && !e.defaultPrevented && !captureStore.get()) {
+        // Esc with no rectangle (the form handles its own Esc) leaves Capture figure.
+        chooseTool(lastTextTool.current);
+      } else if (
+        e.key.toLowerCase() === "c" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.repeat &&
+        !isEditable(e.target) &&
+        !(e.target instanceof Element && e.target.closest("[role=dialog], [role=menu]")) &&
+        pdf
+      ) {
+        e.preventDefault();
+        chooseTool("capture");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [popup, canHighlight]);
+  }, [popup, canHighlight, tool, chooseTool, captureStore, pdf]);
 
   // --- Popups ---------------------------------------------------------------------------------
 
@@ -500,10 +654,18 @@ export function PdfViewerScreen({
       />
       <ViewerTools
         tool={tool}
-        onTool={setTool}
+        onTool={chooseTool}
         canHighlight={canHighlight}
         noTextReason={canHighlight ? null : NO_TEXT}
-        status={saving ? "Saving highlight…" : null}
+        status={
+          saving
+            ? "Saving highlight…"
+            : captureSaving
+              ? "Saving figure…"
+              : tool === "capture" && redrawing && capturePage === null
+                ? "Drag a new rectangle for the figure. Esc cancels."
+                : null
+        }
         findOpen={findOpen}
         onToggleFind={() => {
           if (findOpen) handle?.clearFind();
@@ -538,6 +700,8 @@ export function PdfViewerScreen({
           docKey={`${paperId}:${pdf.addedAt ?? ""}`}
           initialPage={initialPage ?? undefined}
           className="flex-1"
+          // The PDF's styles switch off text selection and links while capturing (pdf.css).
+          tool={tool}
           onReady={onReady}
           onPageChange={setPage}
           onScaleChange={setScale}
@@ -550,10 +714,29 @@ export function PdfViewerScreen({
               activeId={activeId}
               savedMarkerId={savedMarkerId}
               popup={popupFor(pageNumber)}
+              regions={regionsByPage.get(pageNumber)}
+              showRegions={tool === "capture"}
+              emphasizedRegionId={emphasizedId}
+              capture={tool === "capture" ? <CaptureDraftRect page={pageNumber} store={captureStore} /> : null}
             />
           )}
         />
+        <CaptureForm
+          page={tool === "capture" ? capturePage : null}
+          store={captureStore}
+          container={handle?.container ?? null}
+          pageElement={pageElement}
+          details={details}
+          onDetails={setDetails}
+          types={figureTypes}
+          onTypesChange={setFigureTypes}
+          saving={captureSaving}
+          onSave={() => void saveCapture()}
+          onCancel={cancelCapture}
+          onRedraw={redrawCapture}
+        />
         <HighlightsPanel
+          paperId={paperId}
           highlights={highlights}
           activeId={activeId}
           newIds={newIds}

@@ -25,6 +25,7 @@ import { PageField } from "./PageField";
 import { useDraft } from "./useDraft";
 import { usePendingEdit } from "./usePendingEdit";
 import { focusDocument } from "./focus";
+import { figureNodeAttrs } from "../chrome/figureInserts";
 
 const WIDTHS: { value: FigureWidth; label: string }[] = [
   { value: "full", label: "Full" },
@@ -53,11 +54,7 @@ export function FigureView({ node, editor, getPos, updateAttributes, deleteNode,
   const findings = useEditorState({ editor, selector: ({ editor }) => listFindings(editor.state.doc) });
 
   const pick = (picked: EditorFigure) => {
-    updateAttributes({
-      figureId: picked.id,
-      caption: attrs.caption || picked.caption || "",
-      page: attrs.page ?? picked.sourcePage ?? null,
-    });
+    updateAttributes(figureNodeAttrs(picked, attrs));
     setReplaceOpen(false);
     // The inline picker unmounts once an image is chosen; keep keyboard focus in this figure.
     if (!attrs.figureId) requestAnimationFrame(() => captionRef.current?.focus());

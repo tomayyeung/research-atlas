@@ -13,7 +13,16 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/toast";
 import type { EditorPageData } from "@/lib/data/notes";
 import { deriveNotes } from "@/lib/notes/derive";
-import { clearQueuedQuotes, peekQueuedQuotes, readCursor, saveCursor, type PendingQuote } from "@/lib/pending-insert";
+import { flashElement } from "@/lib/flash";
+import {
+  clearQueuedFigures,
+  clearQueuedQuotes,
+  peekQueuedFigures,
+  peekQueuedQuotes,
+  readCursor,
+  saveCursor,
+  type PendingQuote,
+} from "@/lib/pending-insert";
 import { viewerHref } from "@/lib/pdf/links";
 import type { NotesDoc } from "@/lib/notes/schema";
 import { moveSection } from "@/lib/notes/sections";
@@ -31,6 +40,7 @@ import { LinkPopover, linkTargetFor, type LinkTarget } from "./chrome/LinkPopove
 import { FOOTNOTES_ANCHOR, OutlinePanel } from "./chrome/OutlinePanel";
 import { PaperPanel } from "./chrome/PaperPanel";
 import { QuotePrompt } from "./chrome/QuotePicker";
+import { insertedFiguresMessage, insertQueuedFigures, placeForFigures, selectBlock } from "./chrome/figureInserts";
 import { cursorOf, highlightQuote, insertedMessage, insertHighlightQuote, insertQueuedQuotes } from "./chrome/quotes";
 import { SelectionBubble } from "./chrome/SelectionBubble";
 import { StatusBar } from "./chrome/StatusBar";
@@ -72,9 +82,9 @@ const sheetClass = "mx-auto my-6 w-[calc(100%-48px)] max-w-[720px] border border
  * current notes instead, so each such visit gets a fresh editor (`bfcacheId` changes on push and
  * replace, not on browser Back / Forward).
  */
-export function NotesEditor({ data }: { data: EditorPageData }) {
+export function NotesEditor({ data, focusBlock = null }: { data: EditorPageData; focusBlock?: string | null }) {
   const { bfcacheId } = useRouter();
-  return <EditorScreen key={bfcacheId} data={data} />;
+  return <EditorScreen key={bfcacheId} data={data} focusBlock={focusBlock} />;
 }
 
 /**
@@ -82,7 +92,7 @@ export function NotesEditor({ data }: { data: EditorPageData }) {
  * (visual editor, Preview or Markdown view), "From the paper" and the status bar. Owns the Tiptap
  * editor, autosave and the leave flows (Back to entry, Cancel, Done).
  */
-function EditorScreen({ data }: { data: EditorPageData }) {
+function EditorScreen({ data, focusBlock }: { data: EditorPageData; focusBlock: string | null }) {
   const router = useRouter();
   const toast = useToast();
   const paperId = data.paper.id;
@@ -548,32 +558,57 @@ function EditorScreen({ data }: { data: EditorPageData }) {
   };
 
   /**
-   * Quotes the PDF viewer queued with "Insert into notes" (it then opened this editor). Read once
-   * per session, and inserted at the last cursor once the visual editor can take them: not while a
-   * recovered draft awaits a decision (restoring it would replace them), in Preview / Markdown
-   * view, or while leaving. They stay queued on this device until inserted, so leaving first keeps
-   * them for the next visit. Inserting is an edit like any other (it saves a fresh template too).
+   * Quotes the PDF viewer queued with "Insert into notes", and figures the Figures page queued the
+   * same way (each then opened this editor). Read once per session, and inserted at the last cursor
+   * (figures below any quotes) once the visual editor can take them: not while a recovered draft
+   * awaits a decision (restoring it would replace them), in Preview / Markdown view, or while
+   * leaving. They stay queued on this device until inserted, so leaving first keeps them for the
+   * next visit. Inserting is an edit like any other (it saves a fresh template too).
    */
-  const queuedQuotes = useRef<PendingQuote[] | null>(null);
+  const queued = useRef<{ quotes: PendingQuote[]; figureIds: string[] } | null>(null);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    queuedQuotes.current ??= peekQueuedQuotes(paperId);
-    const quotes = queuedQuotes.current;
-    if (!quotes.length || recovered || mode !== "edit" || locked) return;
-    queuedQuotes.current = [];
-    const { first, count } = insertQueuedQuotes(editor, quotes, readCursor(paperId));
-    clearQueuedQuotes(paperId);
-    if (count === 0) {
-      toast.error("Couldn’t insert the quote from the PDF", "Insert it from the From the paper panel instead.");
-      return;
+    queued.current ??= { quotes: peekQueuedQuotes(paperId), figureIds: peekQueuedFigures(paperId) };
+    const { quotes, figureIds } = queued.current;
+    if ((!quotes.length && !figureIds.length) || recovered || mode !== "edit" || locked) return;
+    queued.current = { quotes: [], figureIds: [] };
+    const saved = readCursor(paperId);
+    let first: number | null = null;
+
+    if (quotes.length) {
+      const result = insertQueuedQuotes(editor, quotes, saved);
+      clearQueuedQuotes(paperId);
+      first = result.first;
+      const { count } = result;
+      if (count === 0) {
+        toast.error("Couldn’t insert the quote from the PDF", "Insert it from the From the paper panel instead.");
+      } else if (count < quotes.length) {
+        const missed = quotes.length - count;
+        toast.error(
+          insertedMessage(count),
+          `${missed} more couldn’t be inserted. Insert ${missed === 1 ? "it" : "them"} from the From the paper panel.`,
+        );
+      } else {
+        toast.success(insertedMessage(count));
+      }
     }
-    if (count < quotes.length) {
-      const missed = quotes.length - count;
-      toast.error(
-        insertedMessage(count),
-        `${missed} more couldn’t be inserted. Insert ${missed === 1 ? "it" : "them"} from the From the paper panel.`,
-      );
+
+    if (figureIds.length) {
+      // Below the quotes just inserted, else at the saved cursor.
+      if (!quotes.length) placeForFigures(editor, saved);
+      const result = insertQueuedFigures(editor, figureIds, figures);
+      clearQueuedFigures(paperId);
+      first ??= result.first;
+      if (result.inserted.length) toast.success(insertedFiguresMessage(result.inserted));
+      if (result.inserted.length < figureIds.length) {
+        toast.error(
+          "Couldn’t insert a figure",
+          "It may have been deleted. Add figures with the Image block (/image) instead.",
+        );
+      }
     }
+
+    if (first === null) return;
     cursorTouched.current = true;
     editor.commands.focus(undefined, { scrollIntoView: false });
     // Once the quote's node view is on screen.
@@ -584,8 +619,32 @@ function EditorScreen({ data }: { data: EditorPageData }) {
         if (dom instanceof HTMLElement) dom.scrollIntoView({ block: "center" });
       }),
     );
-    if (count === quotes.length) toast.success(insertedMessage(count));
-  }, [editor, paperId, recovered, mode, locked, toast]);
+  }, [editor, paperId, recovered, mode, locked, toast, figures]);
+
+  /**
+   * "Open in notes" (`?block=`, from the Figures page): select that block (a figure, finding,
+   * heading…) once the visual editor is ready, scroll it into view and emphasize it briefly.
+   * Unknown ids are ignored.
+   */
+  const pendingBlock = useRef(focusBlock);
+  useEffect(() => {
+    const id = pendingBlock.current;
+    if (!id || !editor || editor.isDestroyed || recovered || mode !== "edit") return;
+    pendingBlock.current = null;
+    const pos = selectBlock(editor, id);
+    if (pos === null) return;
+    cursorTouched.current = true;
+    editor.commands.focus(undefined, { scrollIntoView: false });
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (editor.isDestroyed) return;
+        const dom = editor.view.nodeDOM(pos);
+        if (!(dom instanceof HTMLElement)) return;
+        dom.scrollIntoView({ block: "center" });
+        flashElement(dom);
+      }),
+    );
+  }, [editor, recovered, mode]);
 
   // --- Render ----------------------------------------------------------------------------------
 

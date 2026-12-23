@@ -1,8 +1,10 @@
 import "server-only";
 
+import type { CaptureRect, FigureType } from "@/lib/figures/model";
 import { asAuthors, shortCitation, yearOf } from "@/lib/format";
 import type { PageHeading } from "@/lib/pdf/text";
 import { createClient, type ServerSupabase } from "@/lib/supabase/server";
+import { listCapturedRegions, listFigureTypes, parseCaptureRect, type CapturedRegion } from "./figures";
 import { HIGHLIGHT_COLUMNS, PDF_COLUMNS, sortHighlights, toPdfInfo, type HighlightInfo, type PdfInfo } from "./papers";
 
 export const PDFS_BUCKET = "pdfs";
@@ -47,17 +49,57 @@ export type ViewerData = {
   highlights: HighlightInfo[];
   /** Section headings per page, for labeling new highlights. */
   headings: Record<number, PageHeading[]>;
+  /** Figures captured from this PDF (outlined in Capture figure mode). */
+  capturedRegions: CapturedRegion[];
+  /** The user's figure types, for Capture figure's form. */
+  figureTypes: FigureType[];
+  /**
+   * The figure the viewer was opened to show (`?figure=`, "Show in PDF"): its page in this PDF and
+   * captured region, when it has them. Null when not asked for, not found or not this paper's.
+   */
+  figure: { id: string; page: number | null; rect: CaptureRect | null } | null;
 };
 
-/** Everything the full-screen PDF viewer needs, or null if the paper doesn't exist (or isn't yours). */
-export async function getViewerData(paperId: string): Promise<ViewerData | null> {
+/** The figure "Show in PDF" asked for, if it belongs to this paper. */
+async function focusFigure(supabase: ServerSupabase, paperId: string, figureId: string): Promise<ViewerData["figure"]> {
+  const { data, error } = await supabase
+    .from("figures")
+    .select("id, source, source_page, capture_rect")
+    .eq("id", figureId)
+    .eq("paper_id", paperId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the figure: ${error.message}`);
+  if (!data) return null;
+  // A supplement figure's page is in another file.
+  const main = data.source === "main";
+  return {
+    id: data.id,
+    page: main ? data.source_page : null,
+    rect: main && data.source_page ? parseCaptureRect(data.capture_rect) : null,
+  };
+}
+
+/**
+ * Everything the full-screen PDF viewer needs, or null if the paper doesn't exist (or isn't yours).
+ * `figureId`: a figure to show (`?figure=`).
+ */
+export async function getViewerData(
+  paperId: string,
+  options: { figureId?: string | null } = {},
+): Promise<ViewerData | null> {
   if (!isUuid(paperId)) return null;
   const supabase = await createClient();
-  const { data: row, error } = await supabase
-    .from("papers")
-    .select(`id, title, authors, published_on, ${PDF_COLUMNS}, notes ( id ), highlights ( ${HIGHLIGHT_COLUMNS} )`)
-    .eq("id", paperId)
-    .maybeSingle();
+  const figureId = options.figureId && isUuid(options.figureId) ? options.figureId : null;
+  const [{ data: row, error }, capturedRegions, figureTypes, figure] = await Promise.all([
+    supabase
+      .from("papers")
+      .select(`id, title, authors, published_on, ${PDF_COLUMNS}, notes ( id ), highlights ( ${HIGHLIGHT_COLUMNS} )`)
+      .eq("id", paperId)
+      .maybeSingle(),
+    listCapturedRegions(supabase, paperId),
+    listFigureTypes(supabase),
+    figureId ? focusFigure(supabase, paperId, figureId) : null,
+  ]);
   if (error) throw new Error(`Could not load this paper: ${error.message}`);
   if (!row) return null;
 
@@ -89,5 +131,8 @@ export async function getViewerData(paperId: string): Promise<ViewerData | null>
     pdf,
     highlights: sortHighlights(row.highlights),
     headings,
+    capturedRegions,
+    figureTypes,
+    figure,
   };
 }

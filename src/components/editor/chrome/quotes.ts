@@ -77,6 +77,14 @@ export function insertionPoint(saved: SavedCursor | null, docSize: number): numb
   return saved.pos >= 0 && saved.pos <= docSize ? saved.pos : null;
 }
 
+/** Put the selection where queued inserts go: the saved cursor (see `insertionPoint`) or the end. */
+export function placeAtSavedCursor(editor: Editor, saved: SavedCursor | null) {
+  const { doc } = editor.state;
+  const point = insertionPoint(saved, comparableSize(doc));
+  const selection = point === null ? Selection.atEnd(doc) : Selection.near(doc.resolve(point));
+  editor.view.dispatch(editor.state.tr.setSelection(selection));
+}
+
 /**
  * Insert quotes queued in the PDF viewer, in order, at the saved cursor (or at the end of the
  * document). Returns the position of the first quote inserted and how many were.
@@ -86,10 +94,7 @@ export function insertQueuedQuotes(
   quotes: PendingQuote[],
   saved: SavedCursor | null,
 ): { first: number | null; count: number } {
-  const { doc } = editor.state;
-  const point = insertionPoint(saved, comparableSize(doc));
-  const selection = point === null ? Selection.atEnd(doc) : Selection.near(doc.resolve(point));
-  editor.view.dispatch(editor.state.tr.setSelection(selection));
+  placeAtSavedCursor(editor, saved);
   let first: number | null = null;
   let count = 0;
   for (const quote of quotes) {

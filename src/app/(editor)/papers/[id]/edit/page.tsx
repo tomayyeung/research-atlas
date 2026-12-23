@@ -8,19 +8,25 @@ import { getEditorData } from "@/lib/data/notes";
 
 export const metadata: Metadata = { title: "Edit notes" };
 
-async function EditorLoader({ params }: { params: Promise<{ id: string }> }) {
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
+async function EditorLoader({ params, searchParams }: PageProps<"/papers/[id]/edit">) {
   await requireUser();
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const data = await getEditorData(id);
   if (!data) notFound();
-  return <NotesEditor data={data} />;
+  const block = first(query.block);
+  return <NotesEditor data={data} focusBlock={block && block.length <= 100 ? block : null} />;
 }
 
-/** The notes editor. A paper without notes opens on the user's template, saved on the first edit. */
-export default function EditNotesPage({ params }: PageProps<"/papers/[id]/edit">) {
+/**
+ * The notes editor. A paper without notes opens on the user's template, saved on the first edit.
+ * `?block={id}` ("Open in notes" on the Figures page) selects that block once loaded.
+ */
+export default function EditNotesPage(props: PageProps<"/papers/[id]/edit">) {
   return (
     <Suspense fallback={<EditorSkeleton />}>
-      <EditorLoader params={params} />
+      <EditorLoader {...props} />
     </Suspense>
   );
 }

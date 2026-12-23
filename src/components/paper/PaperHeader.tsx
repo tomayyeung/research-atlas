@@ -58,6 +58,8 @@ export type HeaderPaper = {
   modifiedAt: string;
   coverUrl: string | null;
   coverLabel: string | null;
+  /** The cover's figure (marked in the cover picker), or null. */
+  coverFigureId?: string | null;
   tags: TagT[];
   sectionsFilled: { filled: number; total: number } | null;
 };
@@ -242,7 +244,11 @@ export function PaperHeader({ paper }: { paper: HeaderPaper }) {
           <span className="flex-1 text-fg-3">
             {paper.coverUrl ? `Cover${paper.coverLabel ? ` · ${paper.coverLabel}` : ""}` : "No cover"}
           </span>
-          <CoverReplaceButton paperId={paper.id} label={paper.coverUrl ? "Change" : "Upload"} />
+          <CoverReplaceButton
+            paperId={paper.id}
+            currentCoverId={paper.coverFigureId ?? null}
+            label={paper.coverUrl ? "Change" : "Add"}
+          />
         </figcaption>
       </figure>
 

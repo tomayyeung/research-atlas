@@ -64,6 +64,7 @@ export function PdfCanvas({
   initialPage,
   initialScale = "auto",
   className,
+  tool,
   onReady,
   onPageChange,
   onScaleChange,
@@ -80,6 +81,8 @@ export function PdfCanvas({
   initialPage?: number;
   initialScale?: ScaleValue;
   className?: string;
+  /** The viewer's current tool, set as `data-tool` on the scrolling element (pdf.css styles by it). */
+  tool?: string;
   onReady?: (handle: PdfCanvasHandle) => void;
   onPageChange?: (page: number) => void;
   onScaleChange?: (scale: number) => void;
@@ -310,7 +313,12 @@ export function PdfCanvas({
           the package is a server external. */}
       {/* eslint-disable-next-line @next/next/no-css-tags */}
       <link rel="stylesheet" href="/pdfjs/pdf_viewer.css" precedence="low" />
-      <div ref={containerRef} className="ra-pdf-container absolute inset-0 overflow-auto" tabIndex={-1}>
+      <div
+        ref={containerRef}
+        className="ra-pdf-container absolute inset-0 overflow-auto"
+        tabIndex={-1}
+        data-tool={tool}
+      >
         <div ref={viewerRef} className="pdfViewer" />
       </div>
       {state.status === "loading" && (

@@ -174,6 +174,7 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
           modifiedAt: paper.modifiedAt,
           coverUrl: paper.cover?.url ?? null,
           coverLabel: paper.cover?.label ?? null,
+          coverFigureId: paper.cover?.figureId ?? null,
           tags: paper.tags,
           sectionsFilled: derived ? { filled: filledCount, total: derived.sections.length } : null,
         }}
