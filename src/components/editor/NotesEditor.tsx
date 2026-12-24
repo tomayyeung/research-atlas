@@ -531,7 +531,7 @@ function EditorScreen({ data, focusBlock }: { data: EditorPageData; focusBlock: 
   // The preview's footnote list is NotesRenderer's #footnotes.
   const toDomId = (id: string, view: Mode = mode) => (id === FOOTNOTES_ANCHOR && view === "preview" ? "footnotes" : id);
   const spyIds = useMemo(() => {
-    const ids = info.sections.filter((s) => !s.auto).map((s) => s.id);
+    const ids = info.sections.map((s) => s.id);
     if (info.hasFootnotes) ids.push(mode === "preview" ? "footnotes" : FOOTNOTES_ANCHOR);
     return ids;
   }, [info, mode]);

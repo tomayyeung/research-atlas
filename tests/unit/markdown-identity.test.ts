@@ -15,7 +15,6 @@ const headings = (d: NotesDoc) =>
     .map((h) => ({
       title: h.content?.map((t) => (t.type === "text" ? t.text : "")).join("") ?? "",
       id: h.attrs.id,
-      auto: h.attrs.auto ?? null,
     }));
 
 const findings = (d: NotesDoc) => {
@@ -76,21 +75,6 @@ describe("identity across Markdown edits", () => {
     const moved = markdownToDoc(`## Tags\n\n${md}`, { previous: opened });
     const tags = headings(moved.doc).find((h) => h.title === "Tags")!;
     expect(tags).toEqual(headings(opened).find((h) => h.title === "Tags"));
-  });
-
-  it("never makes a hand-written heading an auto section by position (MD-2)", () => {
-    const opened = normalizeDoc(templateDoc(TEMPLATE));
-    const replaced = markdownToDoc(
-      "## Summary\n\nThe authors screen genes.\n\n## Methods\n\nCRISPR.\n\n## Results\n\nHits.",
-      {
-        previous: opened,
-      },
-    );
-    expect(headings(replaced.doc).map((h) => h.auto)).toEqual([null, null, null]);
-    expect(deriveNotes(replaced.doc).sections.filter((s) => s.auto)).toEqual([]);
-    // Keeping the title (any case / spacing) keeps the marker.
-    const kept = markdownToDoc("##   paper DETAILS \n\n## Tags", { previous: opened });
-    expect(headings(kept.doc).map((h) => h.auto)).toEqual(["paper_details", "tags"]);
   });
 
   it("gives hand-typed findings stable ids across parses (MD-7)", () => {

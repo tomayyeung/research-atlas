@@ -176,6 +176,8 @@ Square-cap, miter-join line icons at 16px (stroke 1.75 on a 24 grid). SVGs are i
 
 Logo + "Research Atlas", nav (**Library**, **Figures**), global search (titles, authors, DOIs, notes, captions; `/` focuses it), help, notifications, **Add paper** (primary), **My account** menu (top right).
 
+**Notifications (bell)** — decided 2026-12-24: updates to other people's shared notes that you follow (see §6.5). Unread count on the bell; the list groups updates per paper ("{owner} updated notes on *{title}* (3 times)"); clicking an item opens the shared view and marks it read; "Mark all read". In-app only, no email. A revoked link removes its notifications and the follow.
+
 ### 6.2 Library — `34:1704`
 
 - Shows all of the user's papers as a 4-column grid of tiles, **sorted by last modified** (newest first). About 12 papers should fit on a desktop screen.
@@ -239,6 +241,7 @@ There's no dedicated mockup yet. Build a dialog consistent with the design syste
 - **Copy citation** remains.
 - **Paper panel:** **Publisher page only**. The PDF is never exposed to share-link viewers. Show the article link, "Open in new tab", and a note that the PDF isn't shared. Owner's highlights are listed as quotes with page numbers.
 - Notes render in the **viewer's** chosen notes font (default font if not logged in).
+- **"Notify me of updates"** (opt-in; signed-in viewers only, and not the owner): follows the shared notes, and the viewer gets a notification each time the owner finishes an editing session that changed them (clicking **Done**), not on every autosave. The same control unfollows. Signed-out viewers see a "Sign in to get notified of updates" link instead.
 
 ### 6.6 Notes editor — `52:1184`
 
@@ -341,21 +344,21 @@ Full-screen route, opened from the editor, the entry page or a page chip (deep-l
 
 Settings persist per user in the database, not just in localStorage.
 
-### 6.10 Default entry template (11 sections)
+### 6.10 Default entry template (9 sections)
 
-1. Paper details
-2. Research question
-3. Hypothesis & objectives
-4. Methods
-5. Key findings
-6. Figures & images
-7. Interpretation
-8. Limitations
-9. Personal notes
-10. Related research
-11. Tags
+1. Research question
+2. Hypothesis & objectives
+3. Methods
+4. Key findings
+5. Figures & images
+6. Interpretation
+7. Limitations
+8. Personal notes
+9. Related research
 
-(Paper details and Tags are mostly covered by structured fields in the header; they may render as auto-generated blocks.)
+(**Decided 2026-12-24:** the original list began with "Paper details" and ended with "Tags". They were removed from
+notes: the entry header shows the paper's details and tags, and exports carry them in their header. Existing notes keep
+anything written under those headings as ordinary sections.)
 
 ---
 
@@ -437,6 +440,7 @@ Build in this order. Each milestone should leave the app runnable, with seed dat
 **M5 — Comments, sharing, settings**
 - Comments in the editor.
 - Share links and the read-only shared view.
+- "Notify me of updates" on the shared view, and the notifications bell (§6.1).
 - Account menu: notes font, text size, template editor, link management, import/export.
 
 **M6 — Polish**
@@ -472,3 +476,4 @@ Build in this order. Each milestone should leave the app runnable, with seed dat
 4. Version history: keep every autosave, or snapshot on Done / every N minutes? — **Decided:** snapshot every few minutes and on Done.
 5. Export formats beyond Markdown (PDF, DOCX)? — **Decided:** Markdown and PDF; DOCX may come later.
 6. Add-paper dialog and template editor have no mockups yet. Build from the design system and review? — **Decided:** yes.
+7. What does the notifications bell show? — **Decided:** updates to shared notes that the viewer opted into with "Notify me of updates", sent when the owner clicks Done (§6.1, §6.5).

@@ -31,7 +31,6 @@ import { checkNotesDoc, isSafeHref, MAX_DOC_BYTES, parseNotesDoc } from "@/lib/n
 /** One of everything the contract allows. */
 function kitchenSink(): NotesDoc {
   return doc(
-    h2("Paper details", "paper_details"),
     h2("Research question"),
     p(
       "Plain ",

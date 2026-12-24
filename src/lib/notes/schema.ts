@@ -11,9 +11,11 @@
  * - `finding`:    a "Key findings" entry (F1…Fn), extracted to the findings table on save.
  *
  * Sections are level-2 headings. A section runs until the next level-2 heading. Headings carry a
- * stable `id` (used for the outline, scroll-spy and reordering) and an optional `auto` marker for
- * template sections that are generated from structured fields (Paper details, Tags).
+ * stable `id` (used for the outline, scroll-spy and reordering). Older documents may also have
+ * `auto` headings ("Paper details", "Tags"); reading a stored document converts them (./legacy).
  */
+
+import { dropAutoSections } from "./legacy";
 
 export type Mark =
   | { type: "bold" }
@@ -35,11 +37,9 @@ export type FootnoteNode = {
 
 export type InlineNode = TextNode | HardBreakNode | PageChipNode | FootnoteNode;
 
-export type AutoSection = "paper_details" | "tags";
-
 export type HeadingNode = {
   type: "heading";
-  attrs: { level: 2 | 3; id: string; auto?: AutoSection | null };
+  attrs: { level: 2 | 3; id: string };
   content?: InlineNode[];
 };
 export type ParagraphNode = { type: "paragraph"; content?: InlineNode[] };
@@ -93,13 +93,15 @@ export type NotesDoc = { type: "doc"; content: BlockNode[] };
 export type SectionSummary = {
   id: string;
   title: string;
-  auto: AutoSection | null;
   filled: boolean;
 };
 
 export const EMPTY_DOC: NotesDoc = { type: "doc", content: [] };
 
-/** Narrow unknown JSON (from the database) to a NotesDoc, falling back to an empty document. */
+/**
+ * Narrow unknown JSON (from the database) to a NotesDoc, falling back to an empty document. Older
+ * documents' "Paper details" / "Tags" headings are converted (see dropAutoSections).
+ */
 export function asNotesDoc(value: unknown): NotesDoc {
   if (
     value &&
@@ -107,7 +109,7 @@ export function asNotesDoc(value: unknown): NotesDoc {
     (value as { type?: unknown }).type === "doc" &&
     Array.isArray((value as { content?: unknown }).content)
   ) {
-    return value as NotesDoc;
+    return dropAutoSections(value as NotesDoc);
   }
   return EMPTY_DOC;
 }

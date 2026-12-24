@@ -6,7 +6,6 @@ import { createNotes } from "@/app/actions/papers";
 import { Icon } from "@/components/icons/Icon";
 import { Menu, MenuContent, MenuFooter, MenuItem, MenuTrigger } from "@/components/ui/overlays";
 import { useToast } from "@/components/ui/toast";
-import { autoSectionFor } from "@/lib/notes/builders";
 
 /** "Create notes ▾" for papers without notes (design 71:1818). */
 export function CreateNotesMenu({ paperId, template }: { paperId: string; template: string[] }) {
@@ -14,9 +13,8 @@ export function CreateNotesMenu({ paperId, template }: { paperId: string; templa
   const toast = useToast();
   const [pending, startTransition] = useTransition();
 
-  const written = template.filter((t) => !autoSectionFor(t));
-  const preview = written.slice(0, 4).join(", ");
-  const more = template.length - Math.min(4, written.length);
+  const preview = template.slice(0, 4).join(", ");
+  const more = template.length - Math.min(4, template.length);
   const description = `Paper template · ${template.length} sections: ${preview}${more > 0 ? `, +${more} more` : ""}`;
 
   // No success toast: the editor opens instead (it has its own layout and toasts).

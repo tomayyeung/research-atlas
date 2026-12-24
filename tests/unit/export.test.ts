@@ -8,8 +8,7 @@ import { exportDoc } from "@/lib/export/prepare";
 import { getExporter } from "@/lib/export/registry";
 import type { ExportInput, ExportPaper } from "@/lib/export/types";
 import { doc, h2, p, text } from "@/lib/notes/builders";
-import { markdownToDoc } from "@/lib/notes/markdown";
-import type { NotesDoc, TableCellNode, TableRowNode } from "@/lib/notes/schema";
+import type { BlockNode, NotesDoc, TableCellNode, TableRowNode } from "@/lib/notes/schema";
 
 const PAPER: ExportPaper = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -43,6 +42,12 @@ function input(notes: NotesDoc, paper: ExportPaper = PAPER): ExportInput {
 }
 
 const strings = (parts: WordPart[]) => parts.map((part) => (typeof part === "string" ? part : part.string));
+
+/** A heading as notes from before 2026-12-24 stored it (see dropAutoSections). */
+function legacyH2(title: string, auto: "paper_details" | "tags"): BlockNode {
+  const heading = h2(title);
+  return { ...heading, attrs: { ...heading.attrs, auto } } as BlockNode;
+}
 
 describe("export filename", () => {
   it("is first-author-year-short-title", () => {
@@ -201,27 +206,23 @@ describe("Markdown export", () => {
     expect(md).toContain("See this result **again**");
   });
 
-  it("fills in the auto sections from the paper's fields and keeps what's written under them", () => {
-    const notes = doc(h2("Paper details", "paper_details"), p("Read for journal club."), h2("Tags", "tags"));
+  it("leaves out an old document's Paper details / Tags sections, keeping anything written under them", () => {
+    const notes = doc(
+      legacyH2("Paper details", "paper_details"),
+      p("Read for journal club."),
+      h2("Methods"),
+      p("CRISPR."),
+      legacyH2("Tags", "tags"),
+    );
     const body = renderMarkdown(input(notes)).split("\n---\n")[1]!;
-    expect(body).toContain(
-      "## Paper details\n\n- **Authors:** Jae-min Lee, Nkechi Okafor\n- **Journal:** Cell · 186(12)\n",
-    );
-    expect(body).toContain("- **DOI:** [10.1016/j.cell.2023.05.001](https://doi.org/10.1016/j.cell.2023.05.001)");
-    expect(body).toContain("- **PMID:** [37315555](https://pubmed.ncbi.nlm.nih.gov/37315555/)");
-    expect(body).toContain("- **Source:** [cell.com](https://www.cell.com/cell/fulltext/S0092-8674\\(23\\)00512-3)");
-    expect(body).toContain(
-      "\n\nRead for journal club.\n\n## Tags\n\n- **Topic:** Mitophagy\n- **Gene:** PINK1, PRKN\n",
-    );
-    // The body is plain notes dialect: it reads back without warnings.
-    expect(markdownToDoc(body.replace(/^\n# .*\n/, "")).warnings).toEqual([]);
-  });
-
-  it("says so when there is nothing to fill an auto section with", () => {
-    const bare: ExportPaper = { ...PAPER, authors: [], journal: null, volume: null, issue: null, pages: null };
-    const empty = { ...bare, publishedOn: null, doi: null, pmid: null, sourceUrl: null, tags: [] };
-    const out = exportDoc(doc(h2("Paper details", "paper_details"), h2("Tags", "tags")), empty);
-    expect(out.content.map((n) => n.type)).toEqual(["heading", "paragraph", "heading", "paragraph"]);
+    expect(body).toContain("## Paper details\n\nRead for journal club.\n\n## Methods\n\nCRISPR.\n");
+    expect(body).not.toContain("## Tags");
+    expect(body).not.toContain("**Authors:**");
+    // The details and tags are in the front matter instead.
+    const front = renderMarkdown(input(notes)).split("\n---\n")[0]!;
+    expect(front).toMatch(/^doi: "?10\.1016\/j\.cell\.2023\.05\.001"?$/m);
+    expect(front).toContain("tags:");
+    expect(exportDoc(doc(legacyH2("Tags", "tags"), p())).content).toEqual([]);
   });
 });
 

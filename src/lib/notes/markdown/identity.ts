@@ -7,16 +7,12 @@
  * `fallback` (the document the Markdown view opened with), so a transient parse — a half-typed
  * fence that swallowed the rest of the notes for a moment — can't make them lose their identity.
  *
- * A heading's `auto` marker (a section filled in from the entry header) is only carried over when
- * the heading still has that section's title: never by position alone, so a heading the user wrote
- * can't silently become a hidden, generated section.
- *
  * Findings and figures write their ids explicitly. Ones without an id (typed by hand) take the id
  * of the matching finding / figure in `previous` (by title + summary, or figure + caption, and
  * order), so they keep a stable id across parses; repeated ids stay with the node that matches the
  * previous owner, and the others get fresh ids.
  */
-import { autoSectionFor, newId } from "../builders";
+import { newId } from "../builders";
 import { eachBlock, inlineText } from "../derive";
 import type { BlockNode, FigureNode, FindingNode, FootnoteNode, HeadingNode, InlineNode, NotesDoc } from "../schema";
 
@@ -125,16 +121,6 @@ export function align<T>(
   return result;
 }
 
-const titleOf = (h: HeadingNode) => inlineText(h.content).replace(/\s+/g, " ").trim().toLowerCase();
-
-/** Whether `heading` may keep `source`'s auto marker: it still has that section's title. */
-function keepsAuto(source: HeadingNode, heading: HeadingNode): boolean {
-  const auto = source.attrs.auto;
-  if (!auto) return false;
-  const title = titleOf(heading);
-  return title === titleOf(source) || autoSectionFor(title) === auto;
-}
-
 /**
  * Second chance for items `align` left unmatched: an exact key match among unused items of each
  * source in turn (anywhere, so moved items are found). Returns the source item per next item.
@@ -194,7 +180,6 @@ export function assignIdentity(doc: NotesDoc, previous: NotesDoc | undefined, fa
   next.headings.forEach((heading, j) => {
     const source = headingSources[j];
     heading.attrs.id = source?.attrs.id || newId(heading.attrs.level === 2 ? "sec" : "h");
-    heading.attrs.auto = source && keepsAuto(source, heading) ? source.attrs.auto : null;
   });
 
   // Footnotes

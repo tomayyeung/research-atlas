@@ -61,21 +61,19 @@ describe("pagesLabel / paperSubtitle", () => {
 
 describe("describeDoc / docKey", () => {
   it("summarises words, sections and footnotes like the entry page", () => {
-    const info = describeDoc(
-      doc(h2("Paper details", "paper_details"), h2("Methods"), p("Two words", footnote("Note."))),
-    );
-    expect(info.words).toBe(4);
+    const info = describeDoc(doc(h2("Methods"), p("Two words", footnote("Note.")), h2("Limitations")));
+    expect(info.words).toBe(5);
     expect(info.sections.map((s) => [s.title, s.filled])).toEqual([
-      ["Paper details", true],
       ["Methods", true],
+      ["Limitations", false],
     ]);
-    expect(info.filled).toBe(2);
+    expect(info.filled).toBe(1);
     expect(info.hasFootnotes).toBe(true);
   });
 
-  it("counts an empty template's sections as unfilled (auto sections excepted)", () => {
+  it("counts an empty template's sections as unfilled", () => {
     const info = describeDoc(templateDoc(["Paper details", "Methods", "Tags"]));
-    expect(info.filled).toBe(2);
+    expect(info.filled).toBe(0);
     expect(info.sections).toHaveLength(3);
     expect(info.hasFootnotes).toBe(false);
   });

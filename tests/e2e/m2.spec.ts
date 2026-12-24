@@ -167,8 +167,8 @@ test("the slash menu inserts a table and a finding", async () => {
 
 test("autosave reaches All changes saved", async () => {
   await expectSaved();
-  // Research question and Key findings, plus the two sections filled in from the entry header.
-  await expect(page.getByRole("contentinfo")).toContainText(/\d+ words · 4 of 11 sections filled/);
+  // Research question and Key findings, of the template's nine sections.
+  await expect(page.getByRole("contentinfo")).toContainText(/\d+ words · 2 of 9 sections filled/);
 
   // Five minutes pass (simulated by ageing the versions): the next save keeps the notes as they
   // are now in History before replacing them.
@@ -212,7 +212,7 @@ test("the Markdown view round-trips edits back into the visual editor", async ()
 
 test("Alt+↓ in the outline moves a section", async () => {
   const before = await sectionOrder(editor());
-  expect(before.slice(0, 3)).toEqual(["Paper details", "Research question", "Hypothesis & objectives"]);
+  expect(before.slice(0, 3)).toEqual(["Research question", "Hypothesis & objectives", "Methods"]);
 
   await outline()
     .getByRole("button", { name: /Research question/ })
@@ -221,7 +221,7 @@ test("Alt+↓ in the outline moves a section", async () => {
   await expect(outline().getByRole("button", { name: /Research question/ })).toBeFocused();
   await expect
     .poll(() => sectionOrder(editor()))
-    .toEqual(["Paper details", "Hypothesis & objectives", "Research question", ...before.slice(3)]);
+    .toEqual(["Hypothesis & objectives", "Research question", ...before.slice(2)]);
   // The section's content moved with its heading.
   const moved = editor().locator("h2:has-text('Research question') + p");
   await expect(moved).toContainText("PINK1 recruits Parkin");
@@ -239,8 +239,8 @@ test("dragging an outline row moves a section", async () => {
   await page.mouse.move(to.x + 40, to.y + 3, { steps: 8 });
   await page.mouse.up();
   await expect
-    .poll(async () => (await sectionOrder(editor())).slice(0, 4))
-    .toEqual(["Paper details", "Methods", "Hypothesis & objectives", "Research question"]);
+    .poll(async () => (await sectionOrder(editor())).slice(0, 3))
+    .toEqual(["Methods", "Hypothesis & objectives", "Research question"]);
   await expectSaved();
 });
 

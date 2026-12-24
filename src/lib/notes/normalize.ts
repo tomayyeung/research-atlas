@@ -11,6 +11,7 @@
  * - empty `content` arrays are omitted; containers that must hold a block get an empty paragraph;
  *   list items start with a paragraph (Tiptap's `paragraph block*`); empty lists/tables are dropped,
  *   as are empty strings in a finding's `figureIds`;
+ * - older documents' "Paper details" / "Tags" headings are converted (see ./legacy);
  * - empty paragraphs at the very end of the document are dropped (the editor's trailing-node
  *   behaviour adds one back, so they carry no information);
  * - finding labels are F1…Fn in document order (findings nested in quotes, lists and cells
@@ -31,6 +32,7 @@ import type {
   TaskItemNode,
   TextNode,
 } from "./schema";
+import { dropAutoSections } from "./legacy";
 import { clampInt, MAX_LIST_START, MAX_SPAN, MIN_LIST_START, MIN_SPAN } from "./limits";
 
 const MARK_ORDER: Mark["type"][] = ["link", "comment", "bold", "italic", "underline", "strike", "highlight", "code"];
@@ -41,7 +43,7 @@ export function cleanText(value: string): string {
 }
 
 export function normalizeDoc(doc: NotesDoc): NotesDoc {
-  const content = normalizeBlocks(doc.content);
+  const content = normalizeBlocks(dropAutoSections(doc).content);
   while (content.length && isEmptyParagraph(content[content.length - 1]!)) content.pop();
   relabelFindings(content, { next: 1 });
   return { type: "doc", content };
@@ -205,7 +207,6 @@ function normalizeBlock(node: BlockNode): BlockNode | null {
           attrs: {
             level: node.attrs.level === 3 ? (3 as const) : (2 as const),
             id: node.attrs.id,
-            auto: node.attrs.auto ?? null,
           },
         },
         normalizeInline(node.content),

@@ -111,14 +111,10 @@ document, they are restored from the document as it was before:
 - **Headings** keep their id (used by the outline and for section reordering), matched by level, text and order. A
   heading you renamed keeps its id if it stays in the same place among the other headings; a heading you moved is found
   by its text.
-- The **generated sections** (Paper details, Tags) stay generated only while their heading keeps that title (any
-  capitalisation or spacing). A heading you write or rename is never turned into a generated section, however it lines
-  up with the old ones.
 - **Footnotes** keep their id, matched by text, page and order.
 
 While you type in the Markdown view, identity comes from the last complete version and from the notes as they were when
-you opened the view, so a half-typed block that briefly swallows the rest of the notes can't take ids or generated
-sections away.
+you opened the view, so a half-typed block that briefly swallows the rest of the notes can't take ids away.
 
 Findings and figures write their ids (`#fnd_…`, `#fig_…`) explicitly, because findings are tracked across the app. A
 finding or figure you type without an id keeps the same id from one edit to the next (matched by title and summary, or

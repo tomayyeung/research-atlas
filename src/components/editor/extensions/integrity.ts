@@ -14,25 +14,16 @@ type Keyed = { node: PMNode; pos: number; prefix: string };
  * - every heading, finding, figure and footnote has a unique, safe `id`. When an id appears
  *   twice (paste, split), the node that already had it before the change keeps it.
  * - findings are labelled F1…Fn in document order.
- * - at most one heading per `auto` marker (a pasted copy of "Paper details" becomes a plain heading).
  */
 export function repairDocument(tr: Transaction, previousOwners?: () => Map<string, number>): boolean {
   const keyed: Keyed[] = [];
   const findings: { node: PMNode; pos: number }[] = [];
-  const autoSeen = new Set<string>();
   let changed = false;
 
   tr.doc.descendants((node, pos) => {
     const prefix = idPrefix(node);
     if (prefix) keyed.push({ node, pos, prefix });
     if (node.type.name === "finding") findings.push({ node, pos });
-    if (node.type.name === "heading" && node.attrs.auto) {
-      if (autoSeen.has(node.attrs.auto)) {
-        tr.setNodeAttribute(pos, "auto", null);
-        changed = true;
-      }
-      autoSeen.add(node.attrs.auto);
-    }
     return true;
   });
 

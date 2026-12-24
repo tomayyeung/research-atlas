@@ -3,7 +3,6 @@
  * The editor (M2) produces the same JSON shape.
  */
 import type {
-  AutoSection,
   BlockNode,
   FigureNode,
   FigureWidth,
@@ -53,12 +52,12 @@ export const footnote = (value: string, page: number | null = null): FootnoteNod
   attrs: { id: newId("fn"), text: value, page },
 });
 
-export function h2(title: string, auto: AutoSection | null = null): HeadingNode {
-  return { type: "heading", attrs: { level: 2, id: newId("sec"), auto }, content: title ? [text(title)] : [] };
+export function h2(title: string): HeadingNode {
+  return { type: "heading", attrs: { level: 2, id: newId("sec") }, content: title ? [text(title)] : [] };
 }
 
 export function h3(title: string): HeadingNode {
-  return { type: "heading", attrs: { level: 3, id: newId("h"), auto: null }, content: [text(title)] };
+  return { type: "heading", attrs: { level: 3, id: newId("h") }, content: [text(title)] };
 }
 
 export function p(...parts: Inline[]): ParagraphNode {
@@ -125,19 +124,9 @@ export function doc(...content: BlockNode[]): NotesDoc {
   return { type: "doc", content };
 }
 
-/** Section titles generated from structured header fields rather than written by hand. */
-const AUTO_SECTIONS: Record<string, AutoSection> = {
-  "paper details": "paper_details",
-  tags: "tags",
-};
-
-export function autoSectionFor(title: string): AutoSection | null {
-  return AUTO_SECTIONS[title.trim().toLowerCase()] ?? null;
-}
-
 /** A new notes document with one empty section per template entry. */
 export function templateDoc(titles: string[]): NotesDoc {
-  return doc(...titles.map((title) => h2(title, autoSectionFor(title))));
+  return doc(...titles.map((title) => h2(title)));
 }
 
 export function blankDoc(): NotesDoc {

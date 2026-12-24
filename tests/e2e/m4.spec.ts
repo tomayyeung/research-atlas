@@ -93,7 +93,7 @@ test.beforeAll(async ({ browser }) => {
       content: [
         {
           type: "heading",
-          attrs: { id: "sec_e2e_findings", level: 2, auto: null },
+          attrs: { id: "sec_e2e_findings", level: 2 },
           content: [{ type: "text", text: "Key findings" }],
         },
         {
@@ -103,7 +103,7 @@ test.beforeAll(async ({ browser }) => {
         },
         {
           type: "heading",
-          attrs: { id: "sec_e2e_figures", level: 2, auto: null },
+          attrs: { id: "sec_e2e_figures", level: 2 },
           content: [{ type: "text", text: "Figures & images" }],
         },
         { type: "paragraph" },

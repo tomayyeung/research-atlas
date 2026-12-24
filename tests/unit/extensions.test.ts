@@ -34,7 +34,6 @@ const schema = getSchema(notesExtensions());
 function kitchenSink(): NotesDoc {
   return doc(
     p("Before the first section, with a ", link("link", "https://example.org"), "."),
-    h2("Paper details", "paper_details"),
     h2("Research question"),
     p(
       b("Bold"),
@@ -158,7 +157,7 @@ describe("notes schema", () => {
 
   it("stores only the attributes schema.ts declares", () => {
     const attrs = (name: string) => Object.keys(schema.nodes[name]!.spec.attrs ?? {}).sort();
-    expect(attrs("heading")).toEqual(["auto", "id", "level"]);
+    expect(attrs("heading")).toEqual(["id", "level"]);
     expect(attrs("orderedList")).toEqual(["start"]);
     expect(attrs("tableCell")).toEqual(["colspan", "rowspan"]);
     expect(attrs("tableHeader")).toEqual(["colspan", "rowspan"]);
@@ -339,14 +338,14 @@ describe("integrity plugin", () => {
     expect(headings[0]!.attrs!.id).toMatch(/^sec_/);
   });
 
-  it("fills missing ids and drops duplicate auto markers", () => {
-    const editor = makeEditor(doc(h2("Tags", "tags"), p("")));
+  it("fills missing ids", () => {
+    const editor = makeEditor(doc(h2("Tags"), p("")));
     editor.commands.insertContentAt(editor.state.doc.content.size, [
-      { type: "heading", attrs: { level: 2, auto: "tags" }, content: [{ type: "text", text: "Tags" }] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Tags" }] },
       { type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "Sub" }] },
     ]);
     const headings = findAll(editor.getJSON(), "heading");
-    expect(headings.map((h) => h.attrs!.auto)).toEqual(["tags", null, null]);
+    expect(headings.map((h) => h.attrs!.auto)).toEqual([undefined, undefined, undefined]);
     expect(headings[1]!.attrs!.id).toMatch(/^sec_/);
     expect(headings[2]!.attrs!.id).toMatch(/^h_/);
     expect(new Set(headings.map((h) => h.attrs!.id)).size).toBe(3);

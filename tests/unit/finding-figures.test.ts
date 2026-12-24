@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { NotesRenderer, writtenAutoSections, type RenderFigure } from "@/components/notes/NotesRenderer";
+import { NotesRenderer, type RenderFigure } from "@/components/notes/NotesRenderer";
 import { doc, figure, finding, footnote, h2, p } from "@/lib/notes/builders";
 import type { NotesDoc } from "@/lib/notes/schema";
 
@@ -107,18 +107,6 @@ describe("footnote page references", () => {
     expect(render(notes, { pageHref: (page) => `/papers/x/pdf?page=${page}` })).toContain(
       'href="/papers/x/pdf?page=4"',
     );
-  });
-});
-
-describe("writtenAutoSections", () => {
-  it("lists the auto sections with something written under them, as the renderer shows them", () => {
-    const details = h2("Paper details", "paper_details");
-    const tags = h2("Tags", "tags");
-    const notes = doc(details, p(), h2("Methods"), p("Text"), tags, p("Also see the lab's wiki"), p());
-    expect([...writtenAutoSections(notes.content)]).toEqual([tags.attrs.id]);
-    const html = render(notes);
-    expect(html).not.toContain(`id="${details.attrs.id}"`);
-    expect(html).toContain(`id="${tags.attrs.id}"`);
   });
 });
 

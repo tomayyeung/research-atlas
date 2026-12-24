@@ -75,8 +75,10 @@ function one<T>(value: T | T[] | null | undefined): T | null {
   return value ?? null;
 }
 
+/** Stored section summaries. Entries still marked `auto` are old Paper details / Tags sections (see dropAutoSections). */
 function asSections(value: unknown): SectionSummary[] {
-  return Array.isArray(value) ? (value as SectionSummary[]) : [];
+  if (!Array.isArray(value)) return [];
+  return (value as (SectionSummary & { auto?: unknown })[]).filter((s) => !s.auto);
 }
 
 const LIBRARY_SELECT = `

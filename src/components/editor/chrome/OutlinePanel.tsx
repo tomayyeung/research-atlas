@@ -12,8 +12,7 @@ type Drag = { id: string; from: number; startY: number; active: boolean; to: num
 /**
  * "On this page" (design 68:1226): the note's sections with filled / empty markers, scroll-spy
  * highlighting, click to scroll, and reordering — drag a row (pointer), or focus it and press
- * Alt+↑ / Alt+↓. Auto sections (Paper details, Tags) aren't listed, as on the entry page; they
- * keep their place when other sections move around them.
+ * Alt+↑ / Alt+↓.
  */
 export function OutlinePanel({
   sections,
@@ -29,7 +28,6 @@ export function OutlinePanel({
   /** Move a section before another (null = to the end); omitted while reordering isn't possible. */
   onMove?: (sectionId: string, beforeId: string | null) => void;
 }) {
-  const visible = sections.filter((s) => !s.auto);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const listRef = useRef<HTMLOListElement>(null);
@@ -46,27 +44,22 @@ export function OutlinePanel({
       ?.focus();
   });
 
-  /** The section a drop at gap `index` (0…n) lands before; after the last row it skips past auto sections. */
-  const beforeIdAt = (index: number): string | null => {
-    if (index < visible.length) return visible[index]!.id;
-    const last = visible[visible.length - 1];
-    if (!last) return null;
-    return sections.slice(sections.indexOf(last) + 1)[0]?.id ?? null;
-  };
+  /** The section a drop at gap `index` (0…n) lands before; null after the last row (the end). */
+  const beforeIdAt = (index: number): string | null => sections[index]?.id ?? null;
 
   const move = (from: number, to: number) => {
-    const section = visible[from];
+    const section = sections[from];
     if (!onMove || !section || to === from || to === from + 1) return;
     onMove(section.id, beforeIdAt(to));
     const position = to > from ? to : to + 1;
-    setAnnouncement(`Moved “${section.title}” to position ${position} of ${visible.length}.`);
+    setAnnouncement(`Moved “${section.title}” to position ${position} of ${sections.length}.`);
   };
 
   const rows = () => [...(listRef.current?.querySelectorAll<HTMLElement>("[data-section-row]") ?? [])];
 
   const onPointerDown = (event: PointerEvent<HTMLLIElement>, index: number) => {
     if (!onMove || event.button !== 0) return;
-    setDrag({ id: visible[index]!.id, from: index, startY: event.clientY, active: false, to: index, lineTop: 0 });
+    setDrag({ id: sections[index]!.id, from: index, startY: event.clientY, active: false, to: index, lineTop: 0 });
   };
 
   const onPointerMove = (event: PointerEvent<HTMLLIElement>) => {
@@ -97,8 +90,8 @@ export function OutlinePanel({
     event.preventDefault();
     const up = event.key === "ArrowUp";
     if (event.altKey) {
-      if (!onMove || (up && index === 0) || (!up && index >= visible.length - 1)) return;
-      focusAfterMove.current = visible[index]!.id;
+      if (!onMove || (up && index === 0) || (!up && index >= sections.length - 1)) return;
+      focusAfterMove.current = sections[index]!.id;
       move(index, up ? index - 1 : index + 2);
       return;
     }
@@ -149,11 +142,11 @@ export function OutlinePanel({
       <p id={hintId} className="sr-only">
         Press Alt with the up or down arrow to move this section.
       </p>
-      {visible.length === 0 && !hasFootnotes ? (
+      {sections.length === 0 && !hasFootnotes ? (
         <p className="px-1 text-caption text-fg-3">No sections yet. Add a Heading 2 to start one.</p>
       ) : (
         <ol ref={listRef} className="relative flex flex-col gap-0.5">
-          {visible.map((section, index) => (
+          {sections.map((section, index) => (
             <li
               key={section.id}
               data-section-row=""

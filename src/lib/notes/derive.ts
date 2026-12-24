@@ -159,12 +159,10 @@ export function deriveNotes(doc: NotesDoc): DerivedNotes {
       current = {
         id: node.attrs.id,
         title: inlineText(node.content).trim() || "Untitled section",
-        auto: node.attrs.auto ?? null,
-        // Auto sections are generated from structured fields in the header, so they count as filled.
-        filled: Boolean(node.attrs.auto),
+        filled: false,
       };
       sections.push(current);
-      if (!node.attrs.auto) textParts.push(current.title);
+      textParts.push(current.title);
       continue;
     }
 

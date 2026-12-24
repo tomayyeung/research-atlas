@@ -9,9 +9,7 @@ import { docFigureCaptions, figureName } from "./figureName";
 import { NotesAnchor } from "./NotesAnchor";
 import {
   isSectionHeading,
-  type AutoSection,
   type BlockNode,
-  type HeadingNode,
   type FigureNode,
   type FindingNode,
   type InlineNode,
@@ -32,11 +30,6 @@ export type RenderContext = {
   citation: string;
   /** Called for "Add limitations" links on empty sections; omitted in read-only views. */
   emptySectionHint?: (title: string) => ReactNode;
-  /**
-   * The generated part of an auto section (Paper details, Tags), for views that have the paper's
-   * fields. Without it, a one-line note points to the entry header instead.
-   */
-  autoSection?: (section: AutoSection) => ReactNode;
   /** Figure names (label, caption excerpt or "Figure N") by figure id; NotesRenderer fills this in. */
   figureNames?: Map<string, string>;
   /** The block id of each figure's first appearance in these notes, by figure id; NotesRenderer fills this in. */
@@ -390,82 +383,27 @@ function EmptySection({ title, ctx }: { title: string; ctx: RenderContext }) {
   );
 }
 
-/** A blank line (the editor keeps one at the end of the document). */
-const isBlankParagraph = (node: BlockNode) => node.type === "paragraph" && !node.content?.length;
-
-/**
- * Ids of the auto sections (Paper details, Tags) that have something written under them: the
- * only ones NotesRenderer shows (see AutoSectionHead), so an outline of the rendered notes should
- * list them too.
- */
-export function writtenAutoSections(nodes: readonly BlockNode[]): Set<string> {
-  const written = new Set<string>();
-  let auto: string | null = null;
-  for (const node of nodes) {
-    if (isSectionHeading(node)) auto = node.attrs.auto ? node.attrs.id : null;
-    else if (auto !== null && !isBlankParagraph(node)) written.add(auto);
-  }
-  return written;
-}
-
-/**
- * An auto section (Paper details, Tags) that only holds its generated part is left out: the entry
- * header already shows it. Anything written under it is shown, after the generated part, so no
- * text in the notes is ever hidden (exports keep it too).
- */
-function AutoSectionHead({
-  node,
-  ctx,
-  footnotes,
-}: {
-  node: HeadingNode;
-  ctx: RenderContext;
-  footnotes: FootnoteIndex;
-}) {
-  const generated = node.attrs.auto ? ctx.autoSection?.(node.attrs.auto) : null;
-  return (
-    <>
-      <h2 id={node.attrs.id}>
-        <Inline content={node.content} footnotes={footnotes} pageHref={ctx.pageHref} />
-      </h2>
-      {generated ?? <p className="font-sans text-caption text-fg-3">Filled in from the entry header.</p>}
-    </>
-  );
-}
-
 /** Render top-level blocks, grouping consecutive findings and marking empty sections. */
 function renderBlocks(nodes: BlockNode[], ctx: RenderContext, footnotes: FootnoteIndex) {
   const out: ReactNode[] = [];
-  const writtenAuto = writtenAutoSections(nodes);
   let i = 0;
-  let skipAuto = false;
 
   while (i < nodes.length) {
     const node = nodes[i]!;
 
     if (isSectionHeading(node)) {
-      skipAuto = false;
-      if (node.attrs.auto) {
-        skipAuto = !writtenAuto.has(node.attrs.id);
-        if (!skipAuto) out.push(<AutoSectionHead key={node.attrs.id} node={node} ctx={ctx} footnotes={footnotes} />);
-      } else {
-        out.push(<Block key={node.attrs.id} node={node} ctx={ctx} footnotes={footnotes} />);
-        const next = nodes[i + 1];
-        const hasBody =
-          next !== undefined &&
-          !isSectionHeading(next) &&
-          !(
-            next.type === "paragraph" &&
-            !next.content?.length &&
-            (nodes[i + 2] === undefined || isSectionHeading(nodes[i + 2]!))
-          );
-        if (!hasBody)
-          out.push(<EmptySection key={`${node.attrs.id}-empty`} title={inlineText(node.content)} ctx={ctx} />);
-      }
-      i += 1;
-      continue;
-    }
-    if (skipAuto) {
+      out.push(<Block key={node.attrs.id} node={node} ctx={ctx} footnotes={footnotes} />);
+      const next = nodes[i + 1];
+      const hasBody =
+        next !== undefined &&
+        !isSectionHeading(next) &&
+        !(
+          next.type === "paragraph" &&
+          !next.content?.length &&
+          (nodes[i + 2] === undefined || isSectionHeading(nodes[i + 2]!))
+        );
+      if (!hasBody)
+        out.push(<EmptySection key={`${node.attrs.id}-empty`} title={inlineText(node.content)} ctx={ctx} />);
       i += 1;
       continue;
     }

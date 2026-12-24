@@ -200,7 +200,7 @@ export function randomBlock(r: Random, depth: number): BlockNode {
     case "heading":
       return {
         type: "heading",
-        attrs: { level: r.chance(0.6) ? 2 : 3, id: newId("sec"), auto: r.pick([null, null, "paper_details", "tags"]) },
+        attrs: { level: r.chance(0.6) ? 2 : 3, id: newId("sec") },
         content: randomInline(r),
       };
     case "paragraph":
@@ -286,7 +286,6 @@ export function randomDoc(seed: number): NotesDoc {
 // Documents shaped like the seed data
 
 const SEED_TEMPLATE = [
-  "Paper details",
   "Research question",
   "Hypothesis & objectives",
   "Methods",
@@ -296,7 +295,6 @@ const SEED_TEMPLATE = [
   "Limitations",
   "Personal notes",
   "Related research",
-  "Tags",
 ];
 
 export function seedLikeDocs(): { name: string; doc: NotesDoc }[] {
@@ -306,7 +304,6 @@ export function seedLikeDocs(): { name: string; doc: NotesDoc }[] {
     {
       name: "full notes (Lee 2023)",
       doc: doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p(
           "Which genes, beyond the known ",
@@ -397,13 +394,11 @@ export function seedLikeDocs(): { name: string; doc: NotesDoc }[] {
           [false, "Re-read supplementary Fig S4 (off-target controls)"],
         ),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     },
     {
       name: "short notes with isotopes and links",
       doc: doc(
-        h2("Paper details", "paper_details"),
         h2("Methods"),
         ul(["Single-particle cryo-EM at 3.1 Å"], ["¹³C-glucose tracing, 2 h"]),
         p(
@@ -419,7 +414,6 @@ export function seedLikeDocs(): { name: string; doc: NotesDoc }[] {
         finding("F2", "", [b("Neurons"), " too"]),
         h2("Personal notes"),
         p(text("p < 0.05", "italic"), ", n = 3 · ~2× faster · 5–10 µM · [Ca2+]i rises"),
-        h2("Tags", "tags"),
       ),
     },
     { name: "blank", doc: doc({ type: "paragraph", content: [] }) },

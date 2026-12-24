@@ -100,8 +100,8 @@ export const FLAGS: {
   { value: "my_research", label: "My research", offLabel: "My research", icon: "user", activeIcon: "user" },
 ];
 
+/** Sections of new notes; the paper's details and tags are shown by the entry header, not in notes. */
 export const DEFAULT_TEMPLATE = [
-  "Paper details",
   "Research question",
   "Hypothesis & objectives",
   "Methods",
@@ -111,5 +111,4 @@ export const DEFAULT_TEMPLATE = [
   "Limitations",
   "Personal notes",
   "Related research",
-  "Tags",
 ];

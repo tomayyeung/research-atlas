@@ -134,7 +134,7 @@ export class Converter {
           this.warn(
             `Only ## and ### headings exist in notes; a level-${node.depth} heading became ${"#".repeat(level)}.`,
           );
-        return [withInline({ type: "heading", attrs: { level, id: "", auto: null } }, this.inline(node.children))];
+        return [withInline({ type: "heading", attrs: { level, id: "" } }, this.inline(node.children))];
       }
       case "thematicBreak":
         return [{ type: "horizontalRule" }];

@@ -179,20 +179,11 @@ describe("NotesRenderer auto sections", () => {
       createElement(NotesRenderer, { doc: notes, footnotes: [], ctx: { figures, citation: "Lee et al. 2023" } }),
     );
 
-  it("leaves out an auto section with nothing written under it", () => {
-    const html = render(
-      doc(h2("Paper details", "paper_details"), h2("Research question"), p("Why?"), h2("Tags", "tags"), p()),
-    );
-    expect(html).not.toContain("Paper details");
-    expect(html).not.toContain("Tags");
-    expect(html).toContain("Why?");
-  });
-
-  it("shows text written under an auto section", () => {
-    const html = render(doc(h2("Research question"), p("Why?"), h2("Tags", "tags"), p("BOTTOM LINE TEXT")));
+  it("shows a section titled Tags like any other", () => {
+    const html = render(doc(h2("Research question"), p("Why?"), h2("Tags"), p("BOTTOM LINE TEXT")));
     expect(html).toContain("Tags");
     expect(html).toContain("BOTTOM LINE TEXT");
-    expect(html).toContain("Filled in from the entry header");
+    expect(html).not.toContain("Filled in from the entry header");
   });
 
   it("names unlabelled figures linked from findings", () => {

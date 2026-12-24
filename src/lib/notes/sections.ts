@@ -6,12 +6,11 @@ import type { BlockNode } from "./schema";
 /**
  * Sections of a live editor document (ProseMirror nodes). A section is a level-2 heading plus
  * every block up to the next level-2 heading; blocks before the first H2 belong to no section.
- * `filled` follows the same rules as `deriveNotes` (auto sections always count as filled).
+ * `filled` follows the same rules as `deriveNotes`.
  */
 export type EditorSection = {
   id: string;
   title: string;
-  auto: string | null;
   /** Position of the heading. */
   pos: number;
   /** Position just after the section's last block. */
@@ -31,10 +30,9 @@ export function listSections(doc: PMNode): EditorSection[] {
       current = {
         id: node.attrs.id,
         title: node.textContent.trim() || "Untitled section",
-        auto: node.attrs.auto ?? null,
         pos: offset,
         end: doc.content.size,
-        filled: Boolean(node.attrs.auto),
+        filled: false,
       };
       sections.push(current);
     } else if (current && !current.filled && hasContent(node.toJSON() as BlockNode)) {

@@ -2,7 +2,7 @@ import { Document, Page, Text, View } from "@react-pdf/renderer";
 import { figureOwners } from "@/lib/figures/link";
 import type { ReactNode } from "react";
 import { statusMeta } from "@/lib/domain";
-import { authorFullName, formatCitation, shortCitation, yearOf } from "@/lib/format";
+import { authorFullName, formatCitation, shortCitation, sourceHost, yearOf } from "@/lib/format";
 import { deriveNotes } from "@/lib/notes/derive";
 import { eachBlock } from "@/lib/notes/markdown/identity";
 import { isEmptyParagraph } from "@/lib/notes/normalize";
@@ -21,19 +21,21 @@ function TitleBlock({
   paper,
   exportedAt,
   timeZone,
-  showTags,
 }: {
   paper: ExportPaper;
   exportedAt: Date;
   timeZone: string | undefined;
-  showTags: boolean;
 }) {
   const names = paper.authors.map(authorFullName).filter(Boolean);
   const hidden = names.length - AUTHORS_SHOWN;
   const citation = formatCitation(paper);
+  const host = sourceHost(paper.sourceUrl);
+  // The citation carries the DOI and PMID; these are the other identifiers the paper may have.
+  const ids = [paper.arxivId ? `arXiv:${paper.arxivId}` : null, !paper.doi && host ? `Source: ${host}` : null];
   const meta = [
     `Status: ${statusMeta(paper.status).label}`,
-    showTags && paper.tags.length ? `Tags: ${paper.tags.map((t) => t.name).join(", ")}` : null,
+    ...ids,
+    paper.tags.length ? `Tags: ${paper.tags.map((t) => t.name).join(", ")}` : null,
     // The viewer's calendar day (the export link passes their time zone), not the server's.
     `Exported ${formatDayInZone(exportedAt, timeZone)} from Research Atlas`,
   ].filter(Boolean);
@@ -183,7 +185,7 @@ function headingIds(doc: NotesDoc): Set<string> {
 /** The notes as a PDF document (react-pdf element tree). */
 export function NotesPdf({ input }: { input: ExportInput }) {
   const { paper, exportedAt, options } = input;
-  const doc = exportDoc(input.doc, paper);
+  const doc = exportDoc(input.doc);
   const { footnotes } = deriveNotes(doc);
   const citation = shortCitation(paper.authors, yearOf(paper.publishedOn));
   const ctx: PdfContext = {
@@ -194,7 +196,6 @@ export function NotesPdf({ input }: { input: ExportInput }) {
     citation,
     contentWidth: contentWidth(options.pageSize),
   };
-  const hasTagsSection = doc.content.some((n) => n.type === "heading" && n.attrs.auto === "tags");
 
   return (
     <Document
@@ -207,7 +208,7 @@ export function NotesPdf({ input }: { input: ExportInput }) {
       creationDate={exportedAt}
     >
       <Page size={options.pageSize} style={styles.page}>
-        <TitleBlock paper={paper} exportedAt={exportedAt} timeZone={options.timeZone} showTags={!hasTagsSection} />
+        <TitleBlock paper={paper} exportedAt={exportedAt} timeZone={options.timeZone} />
         <Body nodes={doc.content} ctx={ctx} />
         {footnotes.length > 0 && <Footnotes footnotes={footnotes} />}
         <Footer citation={citation} size={options.pageSize} />

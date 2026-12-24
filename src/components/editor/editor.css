@@ -30,20 +30,6 @@
     padding-top: 0;
   }
 
-  /* Auto sections: the generated part comes from the entry header (shown in exports, and in the
-     rendered notes when you write under it); anything typed below it is ordinary notes. */
-  .notes-editor h2[data-auto]::after {
-    content: "  ·  Filled in from the entry header";
-    font-family: var(--font-sans);
-    font-size: 11px;
-    line-height: 14px;
-    font-weight: 400;
-    color: var(--text-tertiary);
-    white-space: nowrap;
-    pointer-events: none;
-    user-select: none;
-  }
-
   /* Empty-line placeholder ("Type / to add a block …"). */
   .notes-editor :is(p, h2, h3).is-empty[data-placeholder]::before,
   .notes-editor .finding-summary.is-empty::before {

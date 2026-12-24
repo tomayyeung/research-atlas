@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Icon } from "@/components/icons/Icon";
-import { NotesRenderer, writtenAutoSections, type RenderFigure } from "@/components/notes/NotesRenderer";
+import { NotesRenderer, type RenderFigure } from "@/components/notes/NotesRenderer";
 import { figuresHref } from "@/lib/figures/view";
 import { BackToLibrary } from "@/components/paper/BackToLibrary";
 import { CreateNotesMenu } from "@/components/paper/CreateNotesMenu";
@@ -71,11 +71,11 @@ async function EntryContent({ params }: { params: Promise<{ id: string }> }) {
   if (!paper) notFound();
 
   const derived = paper.notes ? deriveNotes(paper.notes.doc) : null;
-  // Auto sections (Paper details, Tags) appear in the notes, and so in the outline, only when
-  // something is written under them.
-  const writtenAuto = paper.notes ? writtenAutoSections(paper.notes.doc.content) : new Set<string>();
-  const visibleSections = derived?.sections.filter((s) => !s.auto || writtenAuto.has(s.id)) ?? [];
-  const outline: OutlineEntry[] = visibleSections.map((s) => ({ id: s.id, title: s.title, filled: s.filled }));
+  const outline: OutlineEntry[] = (derived?.sections ?? []).map((s) => ({
+    id: s.id,
+    title: s.title,
+    filled: s.filled,
+  }));
   if (derived?.footnotes.length) outline.push({ id: "footnotes", title: "Footnotes", filled: true });
 
   const figures = new Map<string, RenderFigure>(

@@ -247,7 +247,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p(
           "Which genes, beyond the known ",
@@ -339,7 +338,6 @@ const PAPERS: SeedPaper[] = [
           [false, "Re-read supplementary Fig S4 (off-target controls)"],
         ),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 41,
     pdfPages: 18,
@@ -411,7 +409,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("How does PINK1 physically dock on the TOM complex when import stalls?"),
         h2("Hypothesis & objectives"),
@@ -433,7 +430,6 @@ const PAPERS: SeedPaper[] = [
         h2("Personal notes"),
         h2("Related research"),
         p("Pairs with Lee et al. 2023 (CRISPR screen for PINK1 regulators)."),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 20,
     modifiedMinutesAgo: DAY + 180,
@@ -500,7 +496,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("How do lysosomes report arginine levels to mTORC1 when cells are starved?"),
         h2("Hypothesis & objectives"),
@@ -515,7 +510,6 @@ const PAPERS: SeedPaper[] = [
         h2("Personal notes"),
         tasks([false, "Ask the lab whether the reporter is available"]),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 60,
     modifiedMinutesAgo: 2 * DAY + 300,
@@ -567,7 +561,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("Which microglial states expand with age, and in what order?"),
         h2("Hypothesis & objectives"),
@@ -587,7 +580,6 @@ const PAPERS: SeedPaper[] = [
         h2("Personal notes"),
         p("Directly relevant to our aging cohort. Reuse their marker list for the pilot."),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 14,
     modifiedMinutesAgo: 5 * DAY,
@@ -628,7 +620,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("Where in the ventricular zone do Notch-high progenitor niches sit?"),
         h2("Hypothesis & objectives"),
@@ -646,7 +637,6 @@ const PAPERS: SeedPaper[] = [
         h2("Limitations"),
         h2("Personal notes"),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 9,
     modifiedMinutesAgo: 7 * DAY,
@@ -708,7 +698,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("Is a β-catenin activity gradient enough to set head-versus-tail identity during regeneration?"),
         h2("Hypothesis & objectives"),
@@ -741,7 +730,6 @@ const PAPERS: SeedPaper[] = [
         p("RNAi dose is inferred from transcript levels, not protein."),
         h2("Personal notes"),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 75,
     modifiedMinutesAgo: 9 * DAY,
@@ -790,7 +778,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("Do neurons need Parkin to clear damaged axonal mitochondria?"),
         h2("Hypothesis & objectives"),
@@ -805,7 +792,6 @@ const PAPERS: SeedPaper[] = [
         h2("Limitations"),
         h2("Personal notes"),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 50,
     modifiedMinutesAgo: 12 * DAY,
@@ -847,7 +833,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("What metabolic dependencies appear when TP53 is lost early in colorectal tumorigenesis?"),
         h2("Hypothesis & objectives"),
@@ -863,7 +848,6 @@ const PAPERS: SeedPaper[] = [
         p("Organoids lack stroma and immune cells."),
         h2("Personal notes"),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 90,
     modifiedMinutesAgo: 16 * DAY,
@@ -904,7 +888,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: () =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("Do stress granules protect translation, or just store stalled mRNAs?"),
         h2("Hypothesis & objectives"),
@@ -916,7 +899,6 @@ const PAPERS: SeedPaper[] = [
         h2("Personal notes"),
         p("Started reading. Come back to the polysome profiles."),
         h2("Related research"),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 30,
     modifiedMinutesAgo: 21 * DAY,
@@ -954,7 +936,6 @@ const PAPERS: SeedPaper[] = [
     ],
     notes: (fig) =>
       doc(
-        h2("Paper details", "paper_details"),
         h2("Research question"),
         p("Review: how do amino acids, glucose and cholesterol reach mTORC1 at the lysosome?"),
         h2("Hypothesis & objectives"),
@@ -976,7 +957,6 @@ const PAPERS: SeedPaper[] = [
         p("Best overview to give new students."),
         h2("Related research"),
         p("Patel et al. 2022 fills in the arginine branch."),
-        h2("Tags", "tags"),
       ),
     addedDaysAgo: 120,
     modifiedMinutesAgo: 30 * DAY,

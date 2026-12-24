@@ -93,7 +93,7 @@ describe("docToMarkdown: text", () => {
     expect(
       md({
         type: "heading",
-        attrs: { level: 2, id: "s", auto: null },
+        attrs: { level: 2, id: "s" },
         content: [text("a"), { type: "hardBreak" }, text("b")],
       }),
     ).toBe("## a:br{}b\n");
@@ -211,7 +211,7 @@ describe("markdownToDoc", () => {
   it("gives new headings, findings and figures fresh ids and numbers findings", () => {
     const { doc: parsed } = markdownToDoc("## A\n\n### B\n\n:::finding[T]\nS\n:::\n\n:::finding\n:::\n\n::figure[C]");
     const [h, sub, f1, f2, fig] = parsed.content as [BlockNode, BlockNode, BlockNode, BlockNode, BlockNode];
-    expect(h).toMatchObject({ attrs: { level: 2, id: expect.stringMatching(/^sec_/), auto: null } });
+    expect(h).toMatchObject({ attrs: { level: 2, id: expect.stringMatching(/^sec_/) } });
     expect(sub).toMatchObject({ attrs: { level: 3, id: expect.stringMatching(/^h_/) } });
     expect(f1).toMatchObject({ attrs: { id: expect.stringMatching(/^fnd_/), label: "F1", title: "T" } });
     expect(f2).toMatchObject({ attrs: { label: "F2", title: "" } });
@@ -220,8 +220,8 @@ describe("markdownToDoc", () => {
     });
   });
 
-  it("restores heading ids and auto markers from the previous document, including renamed headings", () => {
-    const previous = doc(h2("Paper details", "paper_details"), h2("Methods"), h3("Groups"), h2("Tags", "tags"));
+  it("restores heading ids from the previous document, including renamed headings", () => {
+    const previous = doc(h2("Paper details"), h2("Methods"), h3("Groups"), h2("Tags"));
     const ids = previous.content.map((n) => (n.type === "heading" ? n.attrs.id : ""));
     const { doc: parsed } = markdownToDoc(
       "## Paper details\n\n## Materials & methods\n\n### Groups\n\n## New section\n\n## Tags\n",
@@ -230,11 +230,11 @@ describe("markdownToDoc", () => {
       },
     );
     const headings = parsed.content.flatMap((n) => (n.type === "heading" ? [n.attrs] : []));
-    expect(headings[0]).toEqual({ level: 2, id: ids[0], auto: "paper_details" });
-    expect(headings[1]).toEqual({ level: 2, id: ids[1], auto: null }); // renamed in place
-    expect(headings[2]).toEqual({ level: 3, id: ids[2], auto: null });
+    expect(headings[0]).toEqual({ level: 2, id: ids[0] });
+    expect(headings[1]).toEqual({ level: 2, id: ids[1] }); // renamed in place
+    expect(headings[2]).toEqual({ level: 3, id: ids[2] });
     expect(headings[3]!.id).not.toBe(ids[3]);
-    expect(headings[4]).toEqual({ level: 2, id: ids[3], auto: "tags" });
+    expect(headings[4]).toEqual({ level: 2, id: ids[3] });
   });
 
   it("restores footnote ids and keeps explicit finding and figure ids", () => {

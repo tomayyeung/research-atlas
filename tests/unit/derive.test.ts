@@ -21,7 +21,6 @@ import { asNotesDoc } from "@/lib/notes/schema";
 
 describe("deriveNotes", () => {
   const sample = doc(
-    h2("Paper details", "paper_details"),
     h2("Research question"),
     p("Which genes control ", code("PINK1"), " stability", footnote("See related work.", 3), "?"),
     paperQuote("PINK1 accumulation is the first committed step.", 2, "Introduction"),
@@ -37,21 +36,18 @@ describe("deriveNotes", () => {
     tasks([true, "Read Fig S4"]),
     h2("Figures & images"),
     figure("fig-1", "Bar chart", 7),
-    h2("Tags", "tags"),
   );
 
   const derived = deriveNotes(sample);
 
   it("lists sections in order with filled/empty state", () => {
-    expect(derived.sections.map((s) => [s.title, s.filled, s.auto])).toEqual([
-      ["Paper details", true, "paper_details"],
-      ["Research question", true, null],
-      ["Methods", true, null],
-      ["Key findings", true, null],
-      ["Limitations", false, null], // a divider alone is not content
-      ["Personal notes", true, null],
-      ["Figures & images", true, null],
-      ["Tags", true, "tags"],
+    expect(derived.sections.map((s) => [s.title, s.filled])).toEqual([
+      ["Research question", true],
+      ["Methods", true],
+      ["Key findings", true],
+      ["Limitations", false], // a divider alone is not content
+      ["Personal notes", true],
+      ["Figures & images", true],
     ]);
   });
 
@@ -79,14 +75,14 @@ describe("deriveNotes", () => {
     expect(derived.plainText).toContain("Control | DMSO");
     expect(derived.plainText).toContain("Bar chart");
     expect(derived.plainText).toContain("See related work.");
-    expect(derived.plainText).not.toContain("Paper details");
+    expect(derived.plainText).toContain("Research question");
     expect(derived.wordCount).toBe(countWords(derived.plainText));
   });
 
-  it("treats a fresh template as all-empty except auto sections", () => {
-    const t = deriveNotes(templateDoc(["Paper details", "Research question", "Methods", "Tags"]));
-    expect(t.sections.map((s) => s.filled)).toEqual([true, false, false, true]);
-    expect(t.wordCount).toBe(2 + 1); // "Research question" + "Methods"
+  it("treats a fresh template as all-empty", () => {
+    const t = deriveNotes(templateDoc(["Research question", "Methods", "Paper details"]));
+    expect(t.sections.map((s) => s.filled)).toEqual([false, false, false]);
+    expect(t.wordCount).toBe(2 + 1 + 2); // section titles count as words
   });
 
   it("handles lists nested in list items", () => {

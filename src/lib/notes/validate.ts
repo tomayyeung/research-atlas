@@ -34,6 +34,7 @@ import {
   clampInt,
   wellFormed,
 } from "./limits";
+import { dropAutoSections } from "./legacy";
 import type { BlockNode, NotesDoc } from "./schema";
 
 // Re-exported for existing importers; the single source is ./limits.
@@ -178,6 +179,7 @@ const blockUnion = z.discriminatedUnion("type", [
     attrs: z.strictObject({
       level: z.literal([2, 3]),
       id,
+      // Only in documents from before 2026-12-24; parseNotesDoc converts them (see ../legacy).
       auto: z.enum(["paper_details", "tags"]).nullable().optional(),
     }),
     content: inlineContent,
@@ -279,7 +281,7 @@ export const notesDocSchema: z.ZodType<NotesDoc, unknown> = z
 
 /** Validate an untrusted value as a notes document. Throws a ZodError if it isn't one. */
 export function parseNotesDoc(value: unknown): NotesDoc {
-  return notesDocSchema.parse(value);
+  return dropAutoSections(notesDocSchema.parse(value) as NotesDoc);
 }
 
 // ---------------------------------------------------------------------------

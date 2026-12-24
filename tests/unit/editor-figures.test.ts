@@ -145,9 +145,7 @@ describe("selecting a block by id (?block=)", () => {
 
 describe("placeForFigures", () => {
   it("without a saved cursor, puts queued figures at the end of the Figures section", () => {
-    const editor = makeEditor(
-      doc(h2("Summary"), p("Text"), h2("Figures & images"), p("Existing"), h2("Tags", "tags"), p("")),
-    );
+    const editor = makeEditor(doc(h2("Summary"), p("Text"), h2("Figures & images"), p("Existing"), h2("Tags"), p("")));
     placeForFigures(editor, null);
     insertQueuedFigures(editor, ["f1"], [fig("f1")]);
     expect(topTypes(editor)).toEqual([

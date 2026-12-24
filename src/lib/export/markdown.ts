@@ -15,7 +15,7 @@ export function markdownTitle(title: string): string {
 
 /** YAML front matter, the paper title as a level-1 heading, then the notes in the notes dialect. */
 export function renderMarkdown(input: ExportInput): string {
-  const body = docToMarkdown(exportDoc(input.doc, input.paper));
+  const body = docToMarkdown(exportDoc(input.doc));
   const parts = [frontMatter(input.paper, input.exportedAt), markdownTitle(input.paper.title)];
   if (body.trim()) parts.push(body);
   return parts.join("\n");

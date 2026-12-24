@@ -26,7 +26,7 @@ const sec = (title: string) => h2(title);
 describe("listSections", () => {
   it("lists H2 sections with ranges, titles and filled state matching deriveNotes", () => {
     const a = sec("Question");
-    const b = h2("Paper details", "paper_details");
+    const b = sec("Paper details");
     const c = sec("Methods");
     const d = sec("");
     const e = sec("Figures");
@@ -42,9 +42,8 @@ describe("listSections", () => {
       "Untitled section",
       "Figures",
     ]);
-    expect(sections.map((s) => s.auto)).toEqual([null, "paper_details", null, null, null]);
     expect(sections.map((s) => s.filled)).toEqual(deriveNotes(notes).sections.map((s) => s.filled));
-    expect(sections.map((s) => s.filled)).toEqual([true, true, false, true, true]);
+    expect(sections.map((s) => s.filled)).toEqual([true, false, false, true, true]);
 
     // Ranges tile the document from the first heading to the end.
     expect(state.doc.nodeAt(sections[0]!.pos)?.attrs.id).toBe(a.attrs.id);
